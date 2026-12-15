@@ -19154,6 +19154,15 @@ if (!function_exists('cleg_payroll_closed_pdf_export')) {
 }
 add_action('admin_post_cleg_payroll_closed_pdf', 'cleg_payroll_closed_pdf_export');
 
+if (!function_exists('cleg_payroll_breakdown_html')) {
+    function cleg_payroll_breakdown_html($worker) {
+        return '<details><summary>Desglose</summary><div class="cleg-payroll-report-breakdown">'
+            . '<p><b>Periodos:</b> ' . count($worker['periods']) . '</p>'
+            . '<p>' . implode('</p><p>', array_map('esc_html', cleg_payroll_worker_breakdown($worker))) . '</p>'
+            . '</div></details>';
+    }
+}
+
 if (!function_exists('cleg_payroll_report_table')) {
     function cleg_payroll_report_table($summary) {
         if (empty($summary)) {
@@ -19164,7 +19173,7 @@ if (!function_exists('cleg_payroll_report_table')) {
             $employer = (float) ($worker['employer_ss'] ?? 0) + (float) ($worker['employer_medicare'] ?? 0);
             $deductions = cleg_payroll_report_deduction_items($worker);
             $deduction_label = !empty($deductions) ? implode(' · ', $deductions) : 'Sin deducciones';
-            $html .= '<article class="cleg-payroll-report-card"><div class="cleg-payroll-report-card-head"><div><strong>' . esc_html($worker['name']) . '</strong><small>' . esc_html(cleg_payroll_employee_display_type($worker['worker_type'])) . '</small></div><b>' . esc_html(cleg_payroll_money($worker['net_pay'])) . '</b></div><div class="cleg-payroll-report-card-facts"><div><small>Horas</small><strong>' . esc_html(cleg_payroll_format_hours($worker['hours'])) . '</strong></div><div><small>Bruto</small><strong>' . esc_html(cleg_payroll_money($worker['gross_pay'])) . '</strong></div><div><small>Deducciones</small><strong>' . esc_html(cleg_payroll_money($worker['total_deductions'])) . '</strong><span>' . esc_html($deduction_label) . '</span></div><div><small>Aporte patronal</small><strong>' . esc_html(cleg_payroll_money($employer)) . '</strong></div></div></article>';
+            $html .= '<article class="cleg-payroll-report-card"><div class="cleg-payroll-report-card-head"><div><strong>' . esc_html($worker['name']) . '</strong><small>' . esc_html(cleg_payroll_employee_display_type($worker['worker_type'])) . '</small></div><b>' . esc_html(cleg_payroll_money($worker['net_pay'])) . '</b></div><div class="cleg-payroll-report-card-facts"><div><small>Horas</small><strong>' . esc_html(cleg_payroll_format_hours($worker['hours'])) . '</strong></div><div><small>Bruto</small><strong>' . esc_html(cleg_payroll_money($worker['gross_pay'])) . '</strong></div><div><small>Deducciones</small><strong>' . esc_html(cleg_payroll_money($worker['total_deductions'])) . '</strong><span>' . esc_html($deduction_label) . '</span></div><div><small>Aporte patronal</small><strong>' . esc_html(cleg_payroll_money($employer)) . '</strong></div></div>' . cleg_payroll_breakdown_html($worker) . '</article>';
         }
         $layout = cleg_payroll_export_layout();
         $settings_html = '<details class="cleg-payroll-pdf-settings cleg-payroll-report-detail-settings"><summary aria-label="Configurar columnas del PDF" title="Configurar columnas del PDF">⚙<span class="screen-reader-text">Configurar columnas del PDF</span></summary><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="cleg_payroll_save_export_layout">' . wp_nonce_field('cleg_payroll_save_export_layout', '_wpnonce', true, false) . '<fieldset><legend>Columnas visibles en el PDF</legend>';
@@ -19182,10 +19191,7 @@ if (!function_exists('cleg_payroll_report_table')) {
                 . '<td class="cleg-report-deductions"><strong>' . esc_html(cleg_payroll_money($worker['total_deductions'])) . '</strong><small>' . esc_html(implode(' · ', cleg_payroll_report_deduction_items($worker))) . '</small></td>'
                 . '<td class="cleg-report-net"><strong>' . esc_html(cleg_payroll_money($worker['net_pay'])) . '</strong></td>'
                 . '<td class="cleg-report-employer"><strong>' . esc_html(cleg_payroll_money($employer)) . '</strong><small>SS patronal ' . esc_html(cleg_payroll_money($worker['employer_ss'])) . ' · Medicare patronal ' . esc_html(cleg_payroll_money($worker['employer_medicare'])) . '</small></td>'
-                . '<td class="cleg-report-detail"><details><summary>Desglose</summary><div class="cleg-payroll-report-breakdown">'
-                . '<p><b>Periodos:</b> ' . esc_html((string) count($worker['periods'] ?? array())) . '</p>'
-                . '<p>' . implode('</p><p>', array_map('esc_html', cleg_payroll_worker_breakdown($worker))) . '</p>'
-                . '</div></details></td></tr>';
+                . '<td class="cleg-report-detail">' . cleg_payroll_breakdown_html($worker) . '</td></tr>';
         }
         return $html . '</tbody></table></div>';
     }
@@ -19367,6 +19373,10 @@ body .cleg-payroll .cleg-report-type{max-width:170px;color:#26384d;font-weight:8
 body .cleg-payroll .cleg-report-money,body .cleg-payroll .cleg-report-net,body .cleg-payroll .cleg-report-deductions,body .cleg-payroll .cleg-report-employer{white-space:nowrap}
 body .cleg-payroll .cleg-payroll-report-table details summary{display:inline-flex;align-items:center;justify-content:center;min-height:34px;border:1px solid rgba(6,24,45,.14);border-radius:999px;background:#fff;color:#06182d;padding:7px 12px;cursor:pointer;font-size:12px;font-weight:950;text-decoration:none;box-shadow:0 8px 20px rgba(6,24,45,.07)}
 body .cleg-payroll .cleg-payroll-report-table details summary:hover{border-color:rgba(199,80,0,.38);background:#fff7f0}
+body .cleg-payroll .cleg-payroll-report-card details summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:700}
+body .cleg-payroll .cleg-payroll-report-card details summary:after{content:'+';margin-left:auto}
+body .cleg-payroll .cleg-payroll-report-card details[open] summary:after{content:'−'}
+body .cleg-payroll .cleg-payroll-report-card .cleg-payroll-report-breakdown{min-width:0;white-space:normal;overflow-wrap:anywhere}
 body .cleg-payroll .cleg-payroll-report-breakdown{min-width:260px;margin-top:8px;border-radius:14px;background:#f7f9fc;padding:12px;color:#06182d}
 body .cleg-payroll .cleg-payroll-report-breakdown p{margin:0 0 7px;font-size:13px;line-height:1.35}
 body .cleg-payroll .cleg-payroll-report-empty{padding:26px;text-align:center;box-sizing:border-box}
