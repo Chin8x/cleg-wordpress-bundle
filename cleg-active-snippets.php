@@ -2069,6 +2069,257 @@ if (!function_exists('cleg_shell_render_worker_menu_items')) {
         return $html;
     }
 }
+
+/** Shared navigation for signed-in portal routes. Keep public pages and exports independent. */
+function cleg_desktop_route() {
+    if (is_admin() || !is_user_logged_in() || !function_exists('cleg_saas_current_route_slug')) {
+        return '';
+    }
+    $slug = cleg_saas_current_route_slug();
+    return $slug === 'administracion' || ($slug !== 'acceso' && isset(cleg_saas_route_module_map()[$slug])) ? $slug : '';
+}
+
+function cleg_desktop_icon($key) {
+    $paths = array(
+        'home' => 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+        'office' => 'M4 21V4h11v17M15 10h5v11M2 21h20M8 8h3m-3 4h3m-3 4h3',
+        'team' => 'M3 21v-2a6 6 0 0 1 12 0v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M17 4a4 4 0 0 1 0 7m0 3q5 1 5 7',
+        'field' => 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 6v6l4 2',
+        'projects' => 'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13 M9 9a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+        'buy' => 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 4l9 5',
+        'pay' => 'M3 5h18v14H3z M3 10h18 M7 15h4',
+        'arrow' => 'M4 12h16m-6-6 6 6-6 6',
+        'plus' => 'M4 12h16M12 4v16',
+        'check' => 'M4 12l5 5L20 6',
+    );
+    return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' . esc_attr($paths[$key]) . '"/></svg>';
+}
+
+function cleg_desktop_worker_view() {
+    return !cleg_starter_user_can_command_center() || !cleg_command_center_module_enabled('command_center')
+        || (current_user_can('manage_options') && isset($_GET['cleg_view']) && $_GET['cleg_view'] === 'trabajador');
+}
+
+function cleg_desktop_links() {
+    $links = array();
+    $worker = cleg_desktop_worker_view();
+    $links['home'] = array($worker ? 'Mi panel' : 'Centro de control', $worker && current_user_can('manage_options') ? 'panel/?cleg_view=trabajador' : 'panel');
+    if ($worker) {
+        if (cleg_command_center_module_enabled('documents')) {
+            $links['office'] = array('Mis documentos', 'mis-documentos');
+        }
+        if (cleg_command_center_module_enabled('payroll')) {
+            $links['pay'] = array('Mis nóminas', 'mis-nominas');
+        }
+        if (current_user_can('manage_options') && cleg_command_center_module_enabled('command_center')) {
+            $links['admin'] = array('Centro de control', 'panel');
+        }
+    } else {
+        $hr = cleg_admin_user_allowed() && cleg_starter_user_can_rrhh();
+        if (cleg_command_center_module_enabled('tenant_admin') && cleg_tenant_admin_user_allowed()) {
+            $links['office'] = array('Administración', 'administracion', 'Configuración y permisos');
+        }
+        if ($hr && cleg_command_center_module_enabled('hr_core')) {
+            $links['team'] = array('Recursos humanos', 'admin-rrhh', 'Empleados y solicitudes');
+        }
+        if (($hr || cleg_field_ops_user_can_review_hours(get_current_user_id())) && cleg_command_center_module_enabled('field_ops')) {
+            $links['field'] = array('Operación en campo', 'admin-horas', 'Marcajes, horas y nómina');
+        }
+        if ($hr && cleg_command_center_module_enabled('projects_work_orders')) {
+            $links['projects'] = array('Proyectos', 'admin-job-sites', 'Obras y ubicaciones');
+        }
+        if (cleg_command_center_module_enabled('payroll') && cleg_payroll_can_view()) {
+            $links['pay'] = array('Reportes de nómina', 'payroll-reportes');
+        }
+    }
+    if (cleg_starter_user_can_procurement() && cleg_command_center_module_enabled('procurement_quotes')) {
+        $links['buy'] = array('Compras', 'admin-procurement', 'Pedidos, proveedores y recibos');
+    }
+    return $links;
+}
+
+function cleg_desktop_url($path) {
+    return home_url('/' . $path . (strpos($path, '?') === false ? '/' : ''));
+}
+
+function cleg_desktop_frame() {
+    static $printed = false;
+    $route = cleg_desktop_route();
+    if (!$route || $printed) {
+        return;
+    }
+    $printed = true;
+    $links = cleg_desktop_links();
+    $parents = array('empleados'=>'admin-rrhh', 'admin-empleados'=>'admin-rrhh', 'admin-solicitudes'=>'admin-rrhh', 'admin-recibos'=>'admin-procurement',
+                     'admin-tiempo-real'=>'admin-horas', 'admin-dispositivos'=>'admin-horas', 'payroll-rrhh'=>'payroll-reportes');
+    $active = $parents[$route] ?? $route;
+    $user = wp_get_current_user();
+    $name = trim($user->display_name);
+    $initial = function_exists('mb_substr') ? mb_substr($name, 0, 1) : substr($name, 0, 1);
+    $title = 'Vantrexor';
+    foreach (cleg_starter_required_pages() as $page) {
+        if ($page['slug'] === $route && $route !== 'panel') {
+            $title = $page['label'];
+        }
+    }
+    ?>
+    <nav id="vx-rail" hidden aria-label="Vantrexor">
+        <a class="vx-brand" href="<?php echo esc_url(cleg_desktop_url($links['home'][1])); ?>"><svg aria-hidden="true" viewBox="0 0 32 32"><path stroke="#fff" stroke-width="4" d="M2 5l13 22L28 5"/><path stroke="#f69046" stroke-width="4" d="M12 5l4 7 4-7"/></svg>VANTREXOR</a>
+        <?php foreach (array('home','office','team','field','projects','buy','pay','admin') as $key) :
+            if (!isset($links[$key])) { continue; }
+            list($label, $path) = $links[$key];
+            $selected = $active === ($key === 'home' ? 'panel' : $path) && $key !== 'admin';
+            if ($selected && $route === $path && $key !== 'home') { $title = $label; }
+            if ($key === 'pay' && !cleg_desktop_worker_view()) { echo '<small>Acceso directo</small>'; }
+            ?>
+            <a class="vx-link" href="<?php echo esc_url(cleg_desktop_url($path)); ?>" <?php echo $selected ? 'aria-current="page"' : ''; ?>><?php echo cleg_desktop_icon($key === 'admin' ? 'home' : $key) . esc_html($label); ?></a>
+            <?php if ($key === 'home') { echo '<small>' . (cleg_desktop_worker_view() ? 'Mi espacio' : 'Módulos') . '</small>'; } ?>
+        <?php endforeach; ?>
+        <div class="vx-company"><b><?php echo esc_html(get_bloginfo('name')); ?></b><?php echo cleg_desktop_worker_view() ? 'Vista de empleado' : 'Vista de administración'; ?></div>
+    </nav>
+    <div id="vx-bar" hidden>
+        <?php if ($route !== 'panel') : ?><a href="<?php echo esc_url(cleg_desktop_url($links['home'][1])); ?>"><?php echo esc_html($links['home'][0]); ?></a> / <?php endif; ?>
+        <?php echo esc_html($title); ?>
+        <a class="vx-exit" href="<?php echo esc_url(wp_logout_url(home_url('/acceso/'))); ?>">Cerrar sesión</a>
+        <span title="<?php echo esc_attr($name); ?>"><?php echo esc_html($initial); ?></span>
+    </div>
+    <?php
+}
+
+add_action('wp_body_open', 'cleg_desktop_frame');
+add_action('wp_footer', 'cleg_desktop_frame', 1);
+add_filter('body_class', function ($classes) {
+    if (cleg_desktop_route()) { $classes[] = 'vx-portal'; }
+    return $classes;
+});
+
+function cleg_desktop_styles() {
+    if (!cleg_desktop_route()) { return; }
+    ?>
+    <style id="vx-desktop">
+    #vx-rail,#vx-home,#vx-bar{display:none!important}
+    @media screen and (min-width:1024px){
+        html body.vx-portal{
+            --vx-width:clamp(202px,17vw,230px);--vx-pad:clamp(20px,3vw,54px);--vx-ink:#0c243d;--vx-muted:#52677b;--vx-line:#dce4ec;
+            --cleg-shell-width:100%;--cleg-ds-width:100%;
+            box-sizing:border-box!important;background:#f4f7fa!important;margin:0!important;
+            padding:64px 0 0 var(--vx-width)!important;width:100%!important;
+        }
+        html body.vx-portal.admin-bar{--vx-top:32px}
+        body.vx-portal :is(#vx-rail,#vx-bar,#vx-home),body.vx-portal :is(#vx-rail,#vx-bar,#vx-home) *{
+            box-sizing:border-box;font-family:"Segoe UI",system-ui,sans-serif;letter-spacing:normal;line-height:1.4
+        }
+        body.vx-portal :is(#vx-rail,#vx-bar,#vx-home) a{text-decoration:none!important}
+        body.vx-portal :is(#vx-rail,#vx-bar,#vx-home) a:focus-visible{outline:3px solid #ed873c!important;outline-offset:2px}
+        :is(#vx-rail,#vx-home) svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+        #vx-rail,#vx-bar{display:flex!important;position:fixed;top:var(--vx-top,0);z-index:90;font-size:14px}
+        #vx-rail{left:0;bottom:0;width:var(--vx-width);padding:24px 12px 16px;flex-direction:column;overflow:auto;background:linear-gradient(165deg,#0f2c48,#06182d);gap:4px}
+        #vx-rail a{color:#dce7f1;display:flex;align-items:center;gap:10px;font-weight:600;padding:13px 10px;border-radius:10px}
+        #vx-rail a.vx-brand{font-size:19px;color:white;font-weight:800;letter-spacing:1px;margin-bottom:20px;padding:0 6px}
+        #vx-rail .vx-brand svg{width:32px;height:32px;stroke:none}
+        #vx-rail .vx-link:hover,#vx-rail [aria-current]{background:#ffffff18;color:white}
+        #vx-rail [aria-current]{box-shadow:inset 3px 0 #f69046}
+        #vx-rail small{color:#a7bacd;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;margin:22px 10px 6px}
+        #vx-rail .vx-company{margin:auto 10px 0;padding:16px 0 0;border-top:1px solid #ffffff26;color:#afc1d5;font-size:12px;overflow-wrap:anywhere}
+        #vx-rail b{display:block;color:white;font-size:13px;margin-bottom:4px}
+        #vx-bar{left:var(--vx-width);right:0;height:64px;align-items:center;padding:0 var(--vx-pad);gap:14px;background:white;border-bottom:1px solid var(--vx-line);color:var(--vx-muted);font-weight:600}
+        #vx-bar a,#vx-home .vx-tasks a{color:var(--vx-ink);font-weight:700}
+        #vx-bar a:hover,#vx-home .vx-tasks a:hover{text-decoration:underline!important}
+        #vx-bar .vx-exit{margin-left:auto;font-size:13px}
+        #vx-bar span{display:grid;place-items:center;background:var(--vx-ink);color:white;border-radius:50%;width:34px;height:34px;text-transform:uppercase}
+        html body.vx-portal :is(.wp-site-blocks,.wp-block-post-content,.wp-block-group:has(.wp-block-post-content),main.wp-block-group,.site-content .ast-container,.entry-content:has([class*="cleg-"])){
+            margin:0!important;padding:0!important;width:100%!important;max-width:none!important;background:transparent!important
+        }
+        body.vx-portal :is(.wp-block-post-title,.wp-site-blocks>header,.wp-site-blocks>footer,.site-header,.site-footer,.entry-header),body.vx-portal #vx-home ~ .cleg-command-center-v2{display:none!important}
+        html body.vx-portal :is(#vx-home,.cleg-admin-ui,.cleg-payroll,.cleg-hub,.cleg-center:not(.cleg-center-embedded),.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-proc-receipts-screen,.cleg17-gps-panel){
+            box-sizing:border-box!important;width:calc(100% - 2 * var(--vx-pad))!important;max-width:1536px!important;
+            margin:26px auto 42px!important;padding:0!important;min-width:0!important;font-family:"Segoe UI",system-ui,sans-serif!important
+        }
+        html body.vx-portal .cleg-worker-app{max-width:calc(100% - 40px)!important}
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-shell,.cleg-admin-shell>*,.cleg-proc-main,.cleg-proc-main>section,.cleg-proc-board,.cleg-proc-topbar,.cleg-proc-metrics,.cleg-proc-panel){
+            box-sizing:border-box!important;min-width:0!important;max-width:100%!important
+        }
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-shell,.cleg-proc-main){width:100%!important;margin:0 auto!important;padding:0!important}
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-nav,.cleg-panel,.cleg-proc-panel,.cleg-table-wrap,.cleg-proc-topbar,.cleg-admin-header){
+            border-radius:15px!important;border-color:var(--vx-line)!important;box-shadow:0 3px 10px #0f2c4806!important
+        }
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-nav,.cleg-panel,.cleg-proc-panel){background:#fff!important}
+        html body.vx-portal .cleg-admin-ui .cleg-admin-shell :is(.cleg-admin-header,.cleg-command-center,.cleg-dashboard-desktop) :is(h1,.cleg-command-copy h2),
+        html body.vx-portal :is(.cleg-proc-topbar,.cleg-center-shell,.cleg-hub,.cleg-docs,.cleg-emp-payroll) h1{
+            font:700 clamp(26px,2.4vw,32px)/1.18 "Segoe UI",system-ui,sans-serif!important;letter-spacing:-.6px!important
+        }
+        html body.vx-portal .cleg-admin-ui .cleg-admin-shell :is(.cleg-admin-nav,.cleg-subnav){flex-wrap:wrap!important;height:auto!important;gap:6px!important}
+        html body.vx-portal .cleg-admin-ui .cleg-admin-shell .cleg-admin-nav a{min-height:36px!important;border-radius:9px!important;font-size:14px!important;padding:8px 12px!important}
+        html body.vx-portal .cleg-admin-ui .cleg-admin-shell .cleg-admin-nav a.is-active{background:#102e49!important;color:white!important;box-shadow:inset 0 -3px #f69046!important}
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-payroll) .cleg-table-wrap{overflow-x:auto!important;max-width:100%!important}
+        html body.vx-portal :is(.cleg-admin-ui,.cleg-payroll) .cleg-table-wrap table :is(td,th){font-family:"Segoe UI",system-ui,sans-serif!important;font-variant-numeric:tabular-nums}
+        html body.vx-portal .cleg-table-wrap table thead th{background:#eef3f8!important;color:#42596e!important;font-size:12px!important}
+        body.vx-portal :is(.cleg-admin-ui,.cleg-payroll,.cleg-procurement) :is(input,select,textarea,button,a){scroll-margin-top:110px}
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header{
+            min-height:0!important;padding:18px 22px!important;background:linear-gradient(110deg,#102f4b,#071c33)!important
+        }
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-app-brand-block,
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header:after{display:none!important}
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header h1{color:white!important;-webkit-text-fill-color:white!important;text-shadow:none!important}
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-command-score{
+            min-width:64px!important;width:auto!important;height:52px!important;padding:0 12px!important
+        }
+        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-command-score strong{font-size:26px!important}
+        body.vx-portal .cleg-payroll .cleg-payroll-report-filters{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));background:white;border:1px solid var(--vx-line);border-radius:16px;padding:16px}
+        body.vx-portal .cleg-payroll .cleg-payroll-report-filters select{min-width:0!important;width:100%!important}
+        @supports selector(:has(*)){
+            body.vx-portal .cleg-payroll .vx-basis{display:flex!important;gap:6px;grid-column:1/-1}
+            body.vx-portal .cleg-payroll .vx-basis label{display:flex;align-items:center;text-transform:none;font-size:14px;font-weight:600;letter-spacing:0;border-radius:10px;padding:10px 14px;cursor:pointer;background:#eef3f8;color:#102e49}
+            body.vx-portal .cleg-payroll .vx-basis input{position:absolute!important;width:1px!important;height:1px!important;opacity:0}
+            body.vx-portal .cleg-payroll .vx-basis label:has(:checked){background:#102e49;color:white}
+            body.vx-portal .cleg-payroll .vx-basis label:has(:focus-visible){outline:3px solid #f69046;outline-offset:2px}
+            body.vx-portal .cleg-payroll .cleg-payroll-report-filters:has([value="closed"][name="vx_basis"]:checked)~.cleg-cash-report,
+            body.vx-portal .cleg-payroll .cleg-payroll-report-filters:has([value="paid"][name="vx_basis"]:checked)~:is(.cleg-payroll-report-hero,.cleg-payroll-report-kpis,.cleg-payroll-report-table,.cleg-payroll-report-empty){display:none!important}
+        }
+        body.vx-portal .vx-cash-totals{display:flex!important;gap:24px;flex-wrap:wrap;background:#102e49;color:white;border-radius:12px;padding:16px 22px;margin:16px 0}
+        body.vx-portal .vx-cash-totals span{flex:1;font-size:14px}
+        body.vx-portal .vx-cash-totals b{display:block;font-size:24px;color:white;font-variant-numeric:tabular-nums}
+        body.vx-portal .cleg-payroll .cleg-cash-report details{overflow-x:auto}
+        #vx-home{display:block!important;color:var(--vx-ink);font-size:14px}
+        #vx-home :is(h1,h2){color:inherit;font-weight:700;margin:0;padding:0;text-transform:none}
+        #vx-home h1{font-size:32px;letter-spacing:-1px}
+        #vx-home h2{font-size:20px}
+        #vx-home .vx-heading,#vx-home strong,#vx-home .vx-tasks h2{display:flex;align-items:center;justify-content:space-between}
+        #vx-home .vx-heading a{display:flex;align-items:center;gap:8px;background:#f69046;color:#06182d;font-weight:700;border-radius:10px;padding:11px 16px}
+        #vx-home .vx-heading a:hover{background:#ffab68}
+        #vx-home .vx-metrics{display:flex;border-radius:17px;background:linear-gradient(110deg,#0e2e4a,#071c33);padding:21px 0;margin:20px 0 24px}
+        #vx-home .vx-metrics a{display:flex;align-items:center;gap:16px;flex:1;padding:0 3%;color:#e1ebf5;font-size:14px}
+        #vx-home .vx-metrics a+a{border-left:1px solid #ffffff36}
+        #vx-home .vx-metrics b{display:block;font-size:28px;color:white;line-height:1.15}
+        #vx-home .vx-metrics svg{width:26px;height:26px;color:#ffa661}
+        #vx-home .vx-metrics a:hover span{text-decoration:underline}
+        #vx-home .vx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:12px 0 24px}
+        #vx-home .vx-grid a,#vx-home .vx-tasks{background:white;border:1px solid var(--vx-line);border-radius:16px;box-shadow:0 3px 9px #102e4905}
+        #vx-home .vx-grid a{padding:18px 20px;font-size:14px;color:var(--vx-muted)}
+        #vx-home .vx-grid a:hover{border-color:#94aabd;box-shadow:0 4px 14px #102e4910}
+        #vx-home .vx-icon{display:inline-grid;place-items:center;background:#eef3f8;color:#173b5b;width:42px;height:42px;border-radius:12px}
+        #vx-home small{display:inline-block;font-size:12px;padding:4px 10px;background:#fff2db;color:#88510b;border-radius:20px;font-weight:600}
+        #vx-home .vx-grid small{float:right}
+        #vx-home small.vx-green{background:#e5f6ef;color:#116845}
+        #vx-home strong{font-size:19px;color:var(--vx-ink);margin:13px 0 3px}
+        #vx-home .vx-tasks{overflow:hidden}
+        #vx-home .vx-tasks h2{padding:17px 20px}
+        #vx-home .vx-tasks h2 small{background:#eef3f8;color:var(--vx-muted)}
+        #vx-home table{width:100%;border:0;border-collapse:collapse;font-size:14px;margin:0}
+        #vx-home :is(th,td){padding:11px 20px;text-align:left;border:0;border-top:1px solid var(--vx-line);color:var(--vx-ink);background:white}
+        #vx-home th{background:#f7f9fb;color:var(--vx-muted);font-size:12px}
+        #vx-home tr>:last-child{text-align:right}
+    }
+    @media screen and (min-width:1024px) and (max-width:1180px){
+        #vx-home .vx-grid a{padding:14px}
+        #vx-home strong{font-size:16px}
+        #vx-rail a.vx-link{font-size:13px;padding:12px 6px}
+        #vx-home .vx-metrics a{font-size:13px;gap:9px}
+    }
+    </style>
+    <?php
+}
+add_action('wp_head', 'cleg_desktop_styles', 9999);
 /**
  * END modulos/03-navigation-shell/04a-cleg-navigation-shell.php
  */
@@ -19393,6 +19644,11 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
                 <?php echo function_exists('cleg_admin_page_header') ? cleg_admin_page_header('Reportes payroll', 'Descargas mensuales y anuales desde cierres reales de Payroll.', array('eyebrow' => 'C&L Contabilidad')) : '<header class="cleg-admin-header"><div class="cleg-command-copy"><p>C&L Contabilidad</p><h1>Reportes payroll</h1></div></header>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <?php echo function_exists('cleg_admin_nav') ? cleg_admin_nav('payroll-reports') : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
                 <form class="cleg-payroll-report-filters" method="get">
+                    <?php $by_close = isset($_GET['vx_basis']) && $_GET['vx_basis'] === 'closed'; ?>
+                    <div class="vx-basis" hidden style="display:none" role="group" aria-label="Criterio del reporte">
+                        <label><input type="radio" name="vx_basis" value="paid" <?php checked(!$by_close); ?>> Por fecha de cobro</label>
+                        <label><input type="radio" name="vx_basis" value="closed" <?php checked($by_close); ?>> Por cierre</label>
+                    </div>
                     <label>Periodo
                         <select name="report_mode" onchange="this.form.submit()">
                             <option value="month" <?php selected($mode, 'month'); ?>>Mes</option>
@@ -19459,6 +19715,11 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
                     <?php elseif (!$cash) : ?>
                         <p>No hay pagos registrados con estos filtros. Esto no confirma un cobro de cero.</p>
                     <?php else : ?>
+                        <div class="vx-cash-totals" hidden style="display:none">
+                            <?php foreach (array('net_pay'=>'Neto cobrado', 'gross_pay'=>'Bruto', 'total_deductions'=>'Deducciones') as $field=>$label) : ?>
+                                <span><?php echo esc_html($label); ?><b><?php echo esc_html(cleg_payroll_money(array_sum(array_column($cash, $field)))); ?></b></span>
+                            <?php endforeach; ?>
+                        </div>
                         <?php foreach ($cash as $paid_worker) : ?>
                             <details><summary><?php echo esc_html($paid_worker['name'] . ' · Neto ' . cleg_payroll_money($paid_worker['net_pay'])); ?></summary>
                             <p><?php echo esc_html('Bruto ' . cleg_payroll_money($paid_worker['gross_pay']) . ' · Deducciones ' . cleg_payroll_money($paid_worker['total_deductions'])); ?></p>
@@ -29887,6 +30148,7 @@ if (!function_exists('cleg_command_center_attention_summary')) {
             return $summary;
         }
 
+        $requests_available = $forms_enabled && !is_wp_error($hr_requests);
         if ($forms_enabled && is_wp_error($hr_requests)) {
             $hr_requests = array();
         }
@@ -29927,6 +30189,7 @@ if (!function_exists('cleg_command_center_attention_summary')) {
         return array(
             'label'  => $attention_count > 0 ? 'Atencion requerida' : 'Todo estable',
             'count'  => $attention_count,
+            'requests' => $requests_available ? (int) ($request_counts['Pending'] ?? 0) : null,
             'detail' => $hour_attention_count . ' horas/rev + ' . $other_attention_count . ' alertas',
             'url'    => $attention_url,
             'tone'   => $attention_count > 0 ? 'is-hot' : 'is-calm',
@@ -29996,6 +30259,9 @@ if (!function_exists('cleg_command_center_render')) {
         }));
 
         ob_start();
+        if (function_exists('cleg_desktop_route') && cleg_desktop_route() === 'panel') {
+            cleg_desktop_home($attention);
+        }
         ?>
         <section class="cleg-command-wrap cleg-command-center-v2" aria-label="Centro de control Vantrexor">
             <div class="cleg-command-shell">
@@ -30860,6 +31126,7 @@ if (!function_exists('cleg_command_center_scripts')) {
       if (!card || !root.contains(card)) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || card.target === '_blank') return;
 
+      if (window.matchMedia('(min-width:1024px)').matches && card.getAttribute('data-cleg-command-locked') !== '1') return;
       event.preventDefault();
       if (card.getAttribute('data-cleg-command-locked') === '1') {
         openComingSoon(card);
@@ -30899,6 +31166,118 @@ if (!function_exists('cleg_command_center_scripts')) {
 </script>
 HTML;
     }
+}
+
+/** Mirror the filters of each destination. Only desktop requests the extra counts. */
+function cleg_desktop_tasks($links) {
+    $tasks = array();
+    if (isset($links['field'])) {
+        $tasks['field'] = array('Marcajes por revisar', 'Revisar marcajes de esta semana', 'admin-horas/?cleg_status=pending');
+    }
+    if (isset($links['team']) && cleg_command_center_module_enabled('forms_requests')) {
+        $tasks['team'] = array('Solicitudes pendientes', 'Revisar solicitudes', 'admin-solicitudes');
+    }
+    if (isset($links['buy']) && cleg_admin_receipts_user_can_access()) {
+        $tasks['buy'] = array('Recibos por verificar', 'Verificar recibos', 'admin-recibos/?receipt_status=Revisar');
+    }
+    return $tasks;
+}
+
+add_action('wp_ajax_cleg_desktop_counts', function () {
+    check_ajax_referer('cleg_desktop_counts');
+    if (cleg_desktop_worker_view()) {
+        wp_send_json_error(null, 403);
+    }
+    $tasks = cleg_desktop_tasks(cleg_desktop_links());
+    $counts = array();
+    if (isset($tasks['field'])) {
+        $formula = cleg_admin_review_filter_formula('pending');
+        $rows = cleg_field_ops_get_time_entries(array('formula' => $formula, 'max_records' => 100));
+        if (is_array($rows)) {
+            list($start, $end) = cleg_admin_week_bounds('');
+            $counts['field'] = count(cleg_admin_filter_records_by_week($rows, $start, $end));
+        }
+    }
+    if (isset($tasks['buy'])) {
+        $rows = cleg_admin_receipt_records("{Status}='Revisar'");
+        if (is_array($rows)) {
+            $counts['buy'] = cleg_admin_receipts_review_count($rows);
+        }
+    }
+    wp_send_json_success($counts);
+});
+
+function cleg_desktop_home($attention) {
+    $links = cleg_desktop_links();
+    $tasks = cleg_desktop_tasks($links);
+    ?>
+    <section id="vx-home" hidden aria-label="Centro de control">
+        <div class="vx-heading"><h1>Centro de control</h1>
+            <?php if (isset($links['buy'])) : ?>
+                <a href="<?php echo esc_url(home_url('/admin-procurement/?proc_view=solicitar')); ?>"><?php echo cleg_desktop_icon('plus'); ?> Nueva nota de compra</a>
+            <?php endif; ?>
+        </div>
+        <?php if ($tasks) : ?>
+            <div class="vx-metrics">
+            <?php foreach ($tasks as $key => $task) : ?>
+                <a href="<?php echo esc_url(cleg_desktop_url($task[2])); ?>"><?php echo cleg_desktop_icon($key); ?>
+                    <span><b data-vx-count="<?php echo esc_attr($key); ?>"><?php echo $key === 'team' ? esc_html($attention['requests'] ?? '—') : '…'; ?></b><?php echo esc_html($task[0]); ?></span>
+                </a>
+            <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+        <h2>Módulos</h2>
+        <div class="vx-grid">
+            <?php foreach ($links as $key => $link) :
+                if (!isset($link[2])) { continue; }
+                $state = array('projects'=>'Parcial', 'buy'=>'75 %')[$key] ?? 'Activo'; ?>
+                <a href="<?php echo esc_url(cleg_desktop_url($link[1])); ?>">
+                    <span class="vx-icon"><?php echo cleg_desktop_icon($key); ?></span>
+                    <small class="<?php echo $state === 'Activo' ? 'vx-green' : ''; ?>"><?php echo esc_html($state); ?></small>
+                    <strong><?php echo esc_html($link[0]) . cleg_desktop_icon('arrow'); ?></strong>
+                    <?php echo esc_html($link[2]); ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <?php if ($tasks) : ?>
+        <div class="vx-tasks">
+            <h2>Atención requerida <small><?php echo esc_html(wp_date('j M Y')); ?></small></h2>
+            <table><thead><tr><th>Tarea</th><th>Módulo</th><th>Cantidad</th><th>Acción</th></tr></thead><tbody>
+            <?php foreach ($tasks as $key => $task) : ?>
+                <tr><td><?php echo esc_html($task[1]); ?></td><td><?php echo esc_html($links[$key][0]); ?></td>
+                <td><small data-vx-count="<?php echo esc_attr($key); ?>"><?php echo $key === 'team' ? esc_html($attention['requests'] ?? 'Sin datos') : '…'; ?></small></td>
+                <td><a href="<?php echo esc_url(cleg_desktop_url($task[2])); ?>">Abrir →</a></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        </div>
+        <?php endif; ?>
+        <?php if (isset($tasks['field']) || isset($tasks['buy'])) : ?>
+        <script>
+        (function(){
+            const desktop = matchMedia('(min-width:1024px)');
+            async function refresh(){
+                if (!desktop.matches) return;
+                desktop.removeEventListener('change', refresh);
+                let counts = {};
+                try {
+                    const response = await fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, {
+                        method:'POST', body:new URLSearchParams({action:'cleg_desktop_counts',_ajax_nonce:<?php echo wp_json_encode(wp_create_nonce('cleg_desktop_counts')); ?>})
+                    });
+                    const result = await response.json();
+                    if (result.success) counts = result.data;
+                } catch (error) { /* Keep links available even when counts are unavailable. */ }
+                document.querySelectorAll('#vx-home [data-vx-count]:not([data-vx-count="team"])').forEach(el => {
+                    const value = counts[el.dataset.vxCount];
+                    el.textContent = Number.isInteger(value) ? value : (el.tagName === 'B' ? '—' : 'Sin datos');
+                });
+            }
+            desktop.addEventListener('change', refresh);
+            refresh();
+        })();
+        </script>
+        <?php endif; ?>
+    </section>
+    <?php
 }
 /**
  * END modulos/13-command-center/20-cleg-18-command-center-v1.php
