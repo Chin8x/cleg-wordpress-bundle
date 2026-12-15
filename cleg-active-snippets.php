@@ -2209,6 +2209,7 @@ function cleg_desktop_styles() {
     <style id="vx-desktop">
     #vx-rail,#vx-home,#vx-bar{display:none!important}
     @media screen and (min-width:1024px){
+        html:has(body.vx-portal){scrollbar-gutter:stable}
         html body.vx-portal{
             --vx-width:clamp(202px,17vw,230px);--vx-pad:clamp(20px,3vw,54px);--vx-ink:#0c243d;--vx-muted:#52677b;--vx-line:#dce4ec;
             --cleg-shell-width:100%;--cleg-ds-width:100%;
@@ -2261,7 +2262,7 @@ function cleg_desktop_styles() {
             box-sizing:border-box!important;min-width:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:transparent!important
         }
         body.vx-portal:has(#vx-rail) :is(.cleg-admin-shell,.cleg-dashboard-desktop,.cleg-proc-main,.cleg-proc-workspace,.cleg-center-shell,.cleg-docs>.shell,.cleg-emp-payroll>.shell)>
-        :is(.cleg-admin-header,.cleg-admin-nav,.cleg-tenant-tabs,.cleg-subnav,.cleg-metrics-grid,.cleg-dashboard-layout,.cleg-attention-rail,.cleg-project-showcase,.cleg-admin-grid,.cleg-deep-links,.cleg-panel,.cleg-table-wrap,.cleg-review-filters,.cleg-bulk-review-bar,.cleg-live-head,.cleg-live-map-slot,.cleg17-gps-panel,.cleg-manual-entry,.cleg-tenant-hero,.cleg-tenant-module-grid,.cleg-tenant-role-grid,.cleg-admin-notice,.cleg-center,.cleg-center-head,.cleg-center-metrics,.cleg-center-table,.cleg-calendar-grid,.cleg-absence-board,.cleg-proc-topbar,.cleg-proc-primary-bar,.cleg-proc-notice,.cleg-proc-board,.cleg-proc-history-panel,.cleg-proc-ai-panel,.cleg-proc-metrics,.cleg-receipt-workspace,.cleg-receipt-filter-drawer,.cleg-receipt-pagination,.cleg-payroll-metrics,.cleg-payroll-filters,.cleg-payroll-notice,.cleg-payroll-blocked,.cleg-payroll-panel,.cleg-payroll-table,.cleg-payroll-report-filters,.cleg-payroll-export-layout,.cleg-cash-report,.cleg-payroll-report-hero,.cleg-payroll-report-kpis,.cleg-payroll-report-table,.cleg-payroll-report-empty,.hero,.metric-grid,.docs-grid,.panel,.empty){
+        :is(.cleg-admin-header,.cleg-admin-nav,.cleg-tenant-tabs,.cleg-subnav,.cleg-metrics-grid,.cleg-dashboard-layout,.cleg-attention-rail,.cleg-project-showcase,.cleg-admin-grid,.cleg-deep-links,.cleg-panel,.cleg-table-wrap,.cleg-review-filters,.cleg-mobile-summary,.cleg-bulk-review-bar,.cleg-live-head,.cleg-live-map-slot,.cleg17-gps-panel,.cleg-manual-entry,.cleg-tenant-hero,.cleg-tenant-module-grid,.cleg-tenant-role-grid,.cleg-admin-notice,.cleg-center,.cleg-center-head,.cleg-center-metrics,.cleg-center-table,.cleg-calendar-grid,.cleg-absence-board,.cleg-proc-topbar,.cleg-proc-primary-bar,.cleg-proc-notice,.cleg-proc-board,.cleg-proc-history-panel,.cleg-proc-ai-panel,.cleg-proc-metrics,.cleg-receipt-workspace,.cleg-receipt-filter-drawer,.cleg-receipt-pagination,.cleg-payroll-metrics,.cleg-payroll-filters,.cleg-payroll-notice,.cleg-payroll-blocked,.cleg-payroll-panel,.cleg-payroll-table,.cleg-payroll-report-filters,.cleg-payroll-export-layout,.cleg-cash-report,.cleg-payroll-report-hero,.cleg-payroll-report-kpis,.cleg-payroll-report-table,.cleg-payroll-report-empty,.hero,.metric-grid,.docs-grid,.panel,.empty){
             box-sizing:border-box!important;min-width:0!important;width:100%!important;max-width:100%!important;margin:0 auto var(--vx-gap)!important
         }
         body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app)
@@ -2309,6 +2310,7 @@ function cleg_desktop_styles() {
         body.vx-portal:has(#vx-rail) .vx-caption{display:inline!important;font:inherit!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;letter-spacing:inherit!important;text-transform:inherit!important;margin:0!important;padding:0!important}
         /* Account and global destinations live in the frame. Only local tabs stay here. */
         body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center) :is(.vx-duplicate,.vx-empty-nav,.cleg-proc-mobile-exit-actions,.cleg-field-mobile-exit-actions,.cleg-proc-primary-actions,.cleg-admin-mobile-menu,.cleg-admin-nav-tenant-admin,.cleg-admin-nav-projects),
+        body.vx-portal:has(#vx-rail .vx-link[href$="/administracion/"]) .cleg-tenant-tabs>a[href$="/administracion/"],
         body.vx-portal:has(#vx-rail) .cleg-center-head nav :is(.is-panel-link,.is-logout,[href$="/admin-rrhh/"]),
         html body.vx-portal .cleg-payroll:has(.cleg-admin-nav a[href$="/payroll-rrhh/"]) .cleg-payroll-report-filters a[href$="/payroll-rrhh/"]{display:none!important}
         body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center) :is(.cleg-admin-nav:not(.vx-empty-nav,.cleg-admin-nav-tenant-admin,.cleg-admin-nav-projects),.cleg-tenant-tabs,.cleg-proc-primary-bar,.cleg-center-head nav){
