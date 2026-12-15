@@ -16079,6 +16079,11 @@ if (!defined('CLEG_AIRTABLE_PAYROLL_LINES_TABLE')) {
     define('CLEG_AIRTABLE_PAYROLL_LINES_TABLE', 'Payroll Calculation Lines');
 }
 
+// The legacy CLEG base has an imported payment register. Other tenants opt in.
+if (!defined('CLEG_AIRTABLE_PAYMENTS_TABLE') && CLEG_AIRTABLE_BASE_ID === 'app8FPrJEHAxKEeSr') {
+    define('CLEG_AIRTABLE_PAYMENTS_TABLE', 'Payroll Payments');
+}
+
 if (!defined('CLEG_AIRTABLE_LEAVE_LEDGER_TABLE')) {
     define('CLEG_AIRTABLE_LEAVE_LEDGER_TABLE', 'Employee Leave Ledger');
 }
