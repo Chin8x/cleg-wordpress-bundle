@@ -2162,9 +2162,12 @@ function cleg_desktop_frame() {
             $title = $page['label'];
         }
     }
+    $title = array('payroll-rrhh'=>'Nómina semanal', 'admin-horas'=>'Revisión de horas', 'admin-empleados'=>'Trabajadores',
+        'admin-tiempo-real'=>'Tiempo real', 'admin-dispositivos'=>'Dispositivos', 'admin-solicitudes'=>'Solicitudes',
+        'empleados'=>'Expedientes', 'admin-recibos'=>'Recibos')[$route] ?? $title;
     ?>
     <nav id="vx-rail" hidden aria-label="Vantrexor">
-        <a class="vx-brand" href="<?php echo esc_url(cleg_desktop_url($links['home'][1])); ?>"><svg aria-hidden="true" viewBox="0 0 32 32"><path stroke="#fff" stroke-width="4" d="M2 5l13 22L28 5"/><path stroke="#f69046" stroke-width="4" d="M12 5l4 7 4-7"/></svg>VANTREXOR</a>
+        <div class="vx-brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path stroke="#fff" stroke-width="4" d="M2 5l13 22L28 5"/><path stroke="#f69046" stroke-width="4" d="M12 5l4 7 4-7"/></svg>VANTREXOR</div>
         <?php foreach (array('home','office','team','field','projects','buy','pay','admin') as $key) :
             if (!isset($links[$key])) { continue; }
             list($label, $path) = $links[$key];
@@ -2178,7 +2181,7 @@ function cleg_desktop_frame() {
         <div class="vx-company"><b><?php echo esc_html(get_bloginfo('name')); ?></b><?php echo cleg_desktop_worker_view() ? 'Vista de empleado' : 'Vista de administración'; ?></div>
     </nav>
     <div id="vx-bar" hidden>
-        <?php if ($route !== 'panel') : ?><a href="<?php echo esc_url(cleg_desktop_url($links['home'][1])); ?>"><?php echo esc_html($links['home'][0]); ?></a> / <?php endif; ?>
+        <?php if ($route !== 'panel') : ?>Vantrexor / <?php endif; ?>
         <?php echo esc_html($title); ?>
         <a class="vx-exit" href="<?php echo esc_url(wp_logout_url(home_url('/acceso/'))); ?>">Cerrar sesión</a>
         <span title="<?php echo esc_attr($name); ?>"><?php echo esc_html($initial); ?></span>
@@ -2192,6 +2195,13 @@ add_filter('body_class', function ($classes) {
     if (cleg_desktop_route()) { $classes[] = 'vx-portal'; }
     return $classes;
 });
+
+function cleg_desktop_caption($original, $desktop) {
+    if ($original === $desktop || !cleg_desktop_route()) {
+        return esc_html($original);
+    }
+    return '<bdi class="vx-original">' . esc_html($original) . '</bdi><bdi class="vx-caption" style="display:none" hidden>' . esc_html($desktop) . '</bdi>';
+}
 
 function cleg_desktop_styles() {
     if (!cleg_desktop_route()) { return; }
@@ -2215,7 +2225,7 @@ function cleg_desktop_styles() {
         #vx-rail,#vx-bar{display:flex!important;position:fixed;top:var(--vx-top,0);z-index:90;font-size:14px}
         #vx-rail{left:0;bottom:0;width:var(--vx-width);padding:24px 12px 16px;flex-direction:column;overflow:auto;background:linear-gradient(165deg,#0f2c48,#06182d);gap:4px}
         #vx-rail a{color:#dce7f1;display:flex;align-items:center;gap:10px;font-weight:600;padding:13px 10px;border-radius:10px}
-        #vx-rail a.vx-brand{font-size:19px;color:white;font-weight:800;letter-spacing:1px;margin-bottom:20px;padding:0 6px}
+        #vx-rail .vx-brand{display:flex;align-items:center;gap:10px;font-size:19px;color:white;font-weight:800;letter-spacing:1px;margin-bottom:20px;padding:0 6px}
         #vx-rail .vx-brand svg{width:32px;height:32px;stroke:none}
         #vx-rail .vx-link:hover,#vx-rail [aria-current]{background:#ffffff18;color:white}
         #vx-rail [aria-current]{box-shadow:inset 3px 0 #f69046}
@@ -2231,40 +2241,117 @@ function cleg_desktop_styles() {
             margin:0!important;padding:0!important;width:100%!important;max-width:none!important;background:transparent!important
         }
         body.vx-portal :is(.wp-block-post-title,.wp-site-blocks>header,.wp-site-blocks>footer,.site-header,.site-footer,.entry-header),body.vx-portal #vx-home ~ .cleg-command-center-v2{display:none!important}
-        html body.vx-portal :is(#vx-home,.cleg-admin-ui,.cleg-payroll,.cleg-hub,.cleg-center:not(.cleg-center-embedded),.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-proc-receipts-screen,.cleg17-gps-panel){
-            box-sizing:border-box!important;width:calc(100% - 2 * var(--vx-pad))!important;max-width:1536px!important;
-            margin:26px auto 42px!important;padding:0!important;min-width:0!important;font-family:"Segoe UI",system-ui,sans-serif!important
+        /* One desktop column. The ID scope wins over late, module-specific layout rules. */
+        body.vx-portal{--vx-column:1440px;--vx-gap:16px;--vx-radius:14px;--vx-font:"Segoe UI",system-ui,sans-serif}
+        #vx-bar{padding-inline:max(var(--vx-pad),calc((100% - var(--vx-width) - var(--vx-column)) / 2))}
+        #vx-home .vx-heading{min-height:46px}
+        body.vx-portal:has(#vx-rail) .cleg-worker-app{max-width:min(720px,calc(100% - 2 * var(--vx-pad)))!important;margin:24px auto!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-docs,.cleg-emp-payroll,.cleg-center-head) :is(.hero,.cleg-center-head)>div>span{color:var(--vx-muted)!important}
+        body.vx-portal:has(#vx-rail) .cleg-admin-shell>.cleg-subnav{flex-wrap:wrap!important;height:auto!important}
+        body.vx-portal:has(#vx-rail) .cleg-proc-panel-head{background:#fff!important;color:var(--vx-ink)!important}
+
+        body.vx-portal:has(#vx-rail) :is(#vx-home,.cleg-admin-ui,.cleg-hub,.cleg-procurement,.cleg-center:not(.cleg-center-embedded),.cleg-docs,.cleg-emp-payroll){
+            width:calc(100% - 2 * var(--vx-pad))!important;max-width:var(--vx-column)!important;
+            margin:24px auto 40px!important;padding:0!important;background:transparent!important;
+            box-sizing:border-box!important;min-width:0!important;float:none!important;left:auto!important;right:auto!important;
+            font:400 14px/1.45 var(--vx-font)!important;color:var(--vx-ink)!important
         }
-        html body.vx-portal .cleg-worker-app{max-width:calc(100% - 40px)!important}
-        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-shell,.cleg-admin-shell>*,.cleg-proc-main,.cleg-proc-main>section,.cleg-proc-board,.cleg-proc-topbar,.cleg-proc-metrics,.cleg-proc-panel){
-            box-sizing:border-box!important;min-width:0!important;max-width:100%!important
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app)
+        :is(.cleg-admin-shell,.cleg-dashboard-desktop,.cleg-center-shell,.cleg-proc-app,.cleg-proc-main,.cleg-proc-workspace,.shell){
+            box-sizing:border-box!important;min-width:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:transparent!important
         }
-        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-shell,.cleg-proc-main){width:100%!important;margin:0 auto!important;padding:0!important}
-        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-nav,.cleg-panel,.cleg-proc-panel,.cleg-table-wrap,.cleg-proc-topbar,.cleg-admin-header){
-            border-radius:15px!important;border-color:var(--vx-line)!important;box-shadow:0 3px 10px #0f2c4806!important
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-shell,.cleg-dashboard-desktop,.cleg-proc-main,.cleg-proc-workspace,.cleg-center-shell,.cleg-docs>.shell,.cleg-emp-payroll>.shell)>
+        :is(.cleg-admin-header,.cleg-admin-nav,.cleg-tenant-tabs,.cleg-subnav,.cleg-metrics-grid,.cleg-dashboard-layout,.cleg-attention-rail,.cleg-project-showcase,.cleg-admin-grid,.cleg-deep-links,.cleg-panel,.cleg-table-wrap,.cleg-review-filters,.cleg-bulk-review-bar,.cleg-live-head,.cleg-live-map-slot,.cleg17-gps-panel,.cleg-manual-entry,.cleg-tenant-hero,.cleg-tenant-module-grid,.cleg-tenant-role-grid,.cleg-admin-notice,.cleg-center,.cleg-center-head,.cleg-center-metrics,.cleg-center-table,.cleg-calendar-grid,.cleg-absence-board,.cleg-proc-topbar,.cleg-proc-primary-bar,.cleg-proc-notice,.cleg-proc-board,.cleg-proc-history-panel,.cleg-proc-ai-panel,.cleg-proc-metrics,.cleg-receipt-workspace,.cleg-receipt-filter-drawer,.cleg-receipt-pagination,.cleg-payroll-metrics,.cleg-payroll-filters,.cleg-payroll-notice,.cleg-payroll-blocked,.cleg-payroll-panel,.cleg-payroll-table,.cleg-payroll-report-filters,.cleg-payroll-export-layout,.cleg-cash-report,.cleg-payroll-report-hero,.cleg-payroll-report-kpis,.cleg-payroll-report-table,.cleg-payroll-report-empty,.hero,.metric-grid,.docs-grid,.panel,.empty){
+            box-sizing:border-box!important;min-width:0!important;width:100%!important;max-width:100%!important;margin:0 auto var(--vx-gap)!important
         }
-        html body.vx-portal :is(.cleg-admin-ui,.cleg-procurement,.cleg-payroll) :is(.cleg-admin-nav,.cleg-panel,.cleg-proc-panel){background:#fff!important}
-        html body.vx-portal .cleg-admin-ui .cleg-admin-shell :is(.cleg-admin-header,.cleg-command-center,.cleg-dashboard-desktop) :is(h1,.cleg-command-copy h2),
-        html body.vx-portal :is(.cleg-proc-topbar,.cleg-center-shell,.cleg-hub,.cleg-docs,.cleg-emp-payroll) h1{
-            font:700 clamp(26px,2.4vw,32px)/1.18 "Segoe UI",system-ui,sans-serif!important;letter-spacing:-.6px!important
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app)
+        :is(.cleg-admin-header,.cleg-proc-topbar,.cleg-center-head>div:first-child,.shell>.hero,.cleg-worker-topbar){
+            display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;
+            position:relative!important;inset:auto!important;min-height:46px!important;height:auto!important;max-height:none!important;
+            background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important;
+            color:var(--vx-ink)!important;text-align:left!important
         }
-        html body.vx-portal .cleg-admin-ui .cleg-admin-shell :is(.cleg-admin-nav,.cleg-subnav){flex-wrap:wrap!important;height:auto!important;gap:6px!important}
-        html body.vx-portal .cleg-admin-ui .cleg-admin-shell .cleg-admin-nav a{min-height:36px!important;border-radius:9px!important;font-size:14px!important;padding:8px 12px!important}
-        html body.vx-portal .cleg-admin-ui .cleg-admin-shell .cleg-admin-nav a.is-active{background:#102e49!important;color:white!important;box-shadow:inset 0 -3px #f69046!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app,#vx-home)
+        :is(.cleg-admin-header,.cleg-proc-topbar,.cleg-center-head,.shell>.hero,.cleg-worker-topbar,.vx-heading) :is(h1,h2){
+            font:700 clamp(26px,2.4vw,32px)/1.25 var(--vx-font)!important;letter-spacing:-.7px!important;text-transform:none!important;
+            margin:0!important;padding:0!important;color:var(--vx-ink)!important;-webkit-text-fill-color:var(--vx-ink)!important;
+            text-shadow:none!important;text-align:left!important;white-space:normal!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-header,.cleg-proc-topbar,.cleg-center-head>div,.shell>.hero,.cleg-worker-topbar)::before,
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-header,.cleg-proc-topbar,.cleg-center-head>div,.shell>.hero,.cleg-worker-topbar)::after,
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-header,.cleg-worker-topbar) .cleg-app-brand-block,
+        body.vx-portal:has(#vx-rail) .cleg-admin-header .cleg-command-copy>span,
+        body.vx-portal:has(#vx-rail) :is(.cleg-center-head,.cleg-docs .hero,.cleg-emp-payroll .hero)>div>p,
+        body.vx-portal:has(#vx-rail) :is(.cleg-docs .hero,.cleg-emp-payroll .hero) .back-btn{display:none!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-header,.cleg-proc-topbar) :is(.cleg-command-score,.cleg-proc-attention-card){
+            background:#e6eef6!important;color:#163956!important;box-shadow:none!important;border:0!important;
+            width:auto!important;max-width:none!important;min-width:0!important;height:36px!important;min-height:36px!important;aspect-ratio:auto!important;flex:0 0 auto!important;white-space:nowrap!important;border-radius:10px!important;
+            display:flex!important;gap:10px!important;align-items:center!important;padding:6px 12px!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-header,.cleg-proc-topbar) :is(.cleg-command-score,.cleg-proc-attention-card) :is(span,strong){
+            display:block!important;color:#163956!important;-webkit-text-fill-color:#163956!important;text-shadow:none!important;
+            font:600 14px/1.3 var(--vx-font)!important;text-transform:none!important;margin:0!important;width:auto!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-admin-header .cleg-command-score small{display:none!important}
+        body.vx-portal:has(#vx-rail) .cleg-admin-header .cleg-command-copy,
+        body.vx-portal:has(#vx-rail) .cleg-proc-topbar>div:first-child{margin:0!important;padding:0!important;min-width:0!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-docs,.cleg-emp-payroll) .hero>div{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+        body.vx-portal:has(#vx-rail) .cleg-admin-shell>.cleg-mobile-only{display:none!important}
+        body.vx-portal:has(#vx-rail) .cleg-payroll-shell>:is(.cleg-payroll-rollback,form:has(.cleg-payroll-table)),
+        body.vx-portal:has(#vx-rail) .cleg-payroll-shell>form>.cleg-payroll-table,
+        body.vx-portal:has(#vx-rail) .cleg-receipt-workspace>:is(.cleg-receipt-kpis,.cleg-table-wrap,.cleg-receipt-pagination){
+            box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;margin-inline:0!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-proc-receipts-screen .cleg-proc-primary-nav a[href*="proc_view=historial"]{order:-1}
+        body.vx-portal:has(#vx-rail) .cleg-proc-receipts-screen .cleg-proc-primary-nav a[href*="proc_view=pendientes"]{order:-2}
+        body.vx-portal:has(#vx-rail) .cleg-proc-receipts-screen .cleg-proc-primary-nav a.is-active{order:1}
+        body.vx-portal:has(#vx-rail) .vx-original{display:none!important}
+        body.vx-portal:has(#vx-rail) .vx-caption{display:inline!important;font:inherit!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;letter-spacing:inherit!important;text-transform:inherit!important;margin:0!important;padding:0!important}
+        /* Account and global destinations live in the frame. Only local tabs stay here. */
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center) :is(.vx-duplicate,.vx-empty-nav,.cleg-proc-mobile-exit-actions,.cleg-field-mobile-exit-actions,.cleg-proc-primary-actions,.cleg-admin-mobile-menu,.cleg-admin-nav-tenant-admin,.cleg-admin-nav-projects),
+        body.vx-portal:has(#vx-rail) .cleg-center-head nav :is(.is-panel-link,.is-logout,[href$="/admin-rrhh/"]),
+        html body.vx-portal .cleg-payroll:has(.cleg-admin-nav a[href$="/payroll-rrhh/"]) .cleg-payroll-report-filters a[href$="/payroll-rrhh/"]{display:none!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center) :is(.cleg-admin-nav:not(.vx-empty-nav,.cleg-admin-nav-tenant-admin,.cleg-admin-nav-projects),.cleg-tenant-tabs,.cleg-proc-primary-bar,.cleg-center-head nav){
+            display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;align-items:center!important;
+            gap:6px!important;padding:7px!important;background:white!important;border:1px solid var(--vx-line)!important;
+            border-radius:var(--vx-radius)!important;box-shadow:0 2px 6px #0c243d05!important;min-height:0!important;
+            height:auto!important;overflow:visible!important;position:static!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-procurement .cleg-proc-primary-nav{
+            display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;
+            width:100%!important;gap:6px!important;padding:0!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-nav,.cleg-proc-primary-nav,.cleg-tenant-tabs,.cleg-center-head nav)>a{
+            flex:0 0 auto!important;min-height:36px!important;min-width:0!important;width:auto!important;height:auto!important;
+            padding:8px 14px!important;font:600 14px/20px var(--vx-font)!important;letter-spacing:0!important;text-transform:none!important;
+            color:#34506a!important;-webkit-text-fill-color:currentColor!important;background:transparent!important;box-shadow:none!important;
+            text-decoration:none!important;border-radius:9px!important;border:0!important;transform:none!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-nav,.cleg-proc-primary-nav,.cleg-tenant-tabs,.cleg-center-head nav)>a:hover{background:#edf3f8!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-nav,.cleg-proc-primary-nav,.cleg-tenant-tabs,.cleg-center-head nav)>a:is(.is-active,[aria-current="page"]){
+            color:white!important;background:#102e49!important;box-shadow:inset 0 -3px #f69046!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center)
+        :is(.cleg-panel,.cleg-proc-panel,.cleg-metric,.cleg-payroll-panel,.cleg-payroll-table,.cleg-cash-report,.cleg-payroll-report-filters,.cleg-payroll-export-layout,.cleg-center-table,.cleg-review-filters,.cleg-tenant-hero,.panel,.cleg-table-wrap){
+            background:white!important;border:1px solid var(--vx-line)!important;border-radius:var(--vx-radius)!important;
+            box-shadow:0 2px 6px #0c243d05!important;color:var(--vx-ink)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center)
+        :is(.cleg-panel-head,.cleg-proc-panel-head,.cleg-tenant-hero,.cleg-cash-report header,.cleg-payroll-panel,.panel)>:is(h2,h3),
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement) :is(.cleg-panel-head,.cleg-tenant-hero,.cleg-cash-report header) div h2{
+            font:700 19px/1.35 var(--vx-font)!important;letter-spacing:-.3px!important;color:var(--vx-ink)!important;-webkit-text-fill-color:currentColor!important;text-transform:none!important;margin:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center) :is(input,textarea,select,button,table){
+            font-family:var(--vx-font)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center) :is(.cleg-review-filters,.cleg-payroll-filters,.cleg-payroll-report-filters,.cleg-receipt-filter-drawer) :is(select,input[type="date"],input[type="month"],input[type="search"],input[type="text"]){
+            box-sizing:border-box!important;min-height:40px!important;min-width:0!important;max-width:100%!important;
+            color:var(--vx-ink)!important;background-color:white!important;border:1px solid #cbd7e2!important;border-radius:9px!important;font-size:14px!important
+        }
         html body.vx-portal :is(.cleg-admin-ui,.cleg-payroll) .cleg-table-wrap{overflow-x:auto!important;max-width:100%!important}
         html body.vx-portal :is(.cleg-admin-ui,.cleg-payroll) .cleg-table-wrap table :is(td,th){font-family:"Segoe UI",system-ui,sans-serif!important;font-variant-numeric:tabular-nums}
         html body.vx-portal .cleg-table-wrap table thead th{background:#eef3f8!important;color:#42596e!important;font-size:12px!important}
         body.vx-portal :is(.cleg-admin-ui,.cleg-payroll,.cleg-procurement) :is(input,select,textarea,button,a){scroll-margin-top:110px}
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header{
-            min-height:0!important;padding:18px 22px!important;background:linear-gradient(110deg,#102f4b,#071c33)!important
-        }
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-app-brand-block,
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header:after{display:none!important}
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header h1{color:white!important;-webkit-text-fill-color:white!important;text-shadow:none!important}
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-command-score{
-            min-width:64px!important;width:auto!important;height:52px!important;padding:0 12px!important
-        }
-        html body.vx-portal .cleg-admin-ui>.cleg-admin-shell>.cleg-admin-header .cleg-command-score strong{font-size:26px!important}
         body.vx-portal .cleg-payroll .cleg-payroll-report-filters{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));background:white;border:1px solid var(--vx-line);border-radius:16px;padding:16px}
         body.vx-portal .cleg-payroll .cleg-payroll-report-filters select{min-width:0!important;width:100%!important}
         @supports selector(:has(*)){
@@ -7033,14 +7120,28 @@ if (!function_exists('cleg_admin_nav')) {
         }
         $mobile .= '</div></details>';
 
-        $html = $mobile . '<nav class="cleg-admin-nav cleg-admin-nav-' . esc_attr($module) . '" aria-label="Navegacion de modulo ' . esc_attr($module_labels[$module] ?? 'administrativo') . '">';
-
+        // Compare exact destinations so filtered views and role-specific shortcuts survive.
+        $global_urls = array();
+        if (function_exists('cleg_desktop_route') && cleg_desktop_route()) {
+            foreach (cleg_desktop_links() as $link) {
+                $global_urls[] = cleg_desktop_url($link[1]);
+            }
+        }
+        $local_count = 0;
+        $links = '';
         foreach ($items as $key => $item) {
-            $html .= '<a class="' . esc_attr($key === $active ? 'is-active' : '') . '" href="' . esc_url($item[1]) . '">' . esc_html($item[0]) . '</a>';
+            $duplicate = in_array($item[1], $global_urls, true) || $key === 'tenant-admin';
+            if (!$duplicate) {
+                $local_count++;
+            }
+            $class = trim(($key === $active ? 'is-active ' : '') . ($duplicate ? 'vx-duplicate' : ''));
+            $links .= '<a class="' . esc_attr($class) . '" href="' . esc_url($item[1]) . '">' . esc_html($item[0]) . '</a>';
         }
         foreach ($utility_items as $item) {
-            $html .= '<a class="' . esc_attr($item[2]) . '" href="' . esc_url($item[1]) . '">' . esc_html($item[0]) . '</a>';
+            $links .= '<a class="' . esc_attr($item[2]) . ' vx-duplicate" href="' . esc_url($item[1]) . '">' . esc_html($item[0]) . '</a>';
         }
+        $html = $mobile . '<nav class="cleg-admin-nav cleg-admin-nav-' . esc_attr($module) . ($local_count ? '' : ' vx-empty-nav')
+            . '" aria-label="Navegacion de modulo ' . esc_attr($module_labels[$module] ?? 'administrativo') . '">' . $links;
 
         return $html . '</nav>';
     }
@@ -7096,7 +7197,10 @@ if (!function_exists('cleg_admin_page_header')) {
         $brand_mark = function_exists('cleg_vantrexor_logo_markup')
             ? cleg_vantrexor_logo_markup('mark')
             : '<span class="cleg-vantrexor-mark" aria-label="Vantrexor"><span aria-hidden="true">V</span></span>';
-        $html = '<header class="' . esc_attr($class) . '"><div class="cleg-command-copy"><div class="cleg-app-brand-block">' . $brand_mark . '<p class="cleg-app-kicker">' . esc_html($eyebrow) . '</p></div><h1>' . esc_html($title) . '</h1>' . ($subtitle !== '' ? '<span>' . esc_html($subtitle) . '</span>' : '') . '</div>';
+        $desktop_titles = array('Control RRHH'=>'Recursos humanos', 'Revision de horas'=>'Revisión de horas', 'Administracion'=>'Administración',
+            'Proyectos y geofence'=>'Proyectos y geocercas', 'Reportes payroll'=>'Reportes de nómina', 'Payroll'=>'Nómina semanal');
+        $heading = function_exists('cleg_desktop_caption') ? cleg_desktop_caption($title, $desktop_titles[$title] ?? $title) : esc_html($title);
+        $html = '<header class="' . esc_attr($class) . '"><div class="cleg-command-copy"><div class="cleg-app-brand-block">' . $brand_mark . '<p class="cleg-app-kicker">' . esc_html($eyebrow) . '</p></div><h1>' . $heading . '</h1>' . ($subtitle !== '' ? '<span>' . esc_html($subtitle) . '</span>' : '') . '</div>';
 
         if ($value !== '' || $label !== '' || $detail !== '') {
             $html .= '<div class="cleg-command-score"><span>' . esc_html($label) . '</span><strong>' . esc_html($value) . '</strong><small>' . esc_html($detail) . '</small></div>';
@@ -49969,7 +50073,7 @@ if (!function_exists('cleg_admin_receipts_procurement_shell_open')) {
                     </div>
                     <header class="cleg-proc-topbar">
                         <div>
-                            <h1>Compras</h1>
+                            <h1><?php echo function_exists('cleg_desktop_caption') ? cleg_desktop_caption('Compras', 'Recibos') : 'Compras'; ?></h1>
                         </div>
                         <div class="cleg-proc-attention-card" aria-label="Recibos por revisar">
                             <span>Por revisar</span>
@@ -49982,10 +50086,10 @@ if (!function_exists('cleg_admin_receipts_procurement_shell_open')) {
                             <a href="<?php echo esc_url(add_query_arg('proc_view', 'solicitar', $base_url)); ?>">Nueva solicitud</a>
                             <a class="is-active" href="<?php echo esc_url(home_url('/admin-recibos/')); ?>">Recibos</a>
                             <?php if ($show_history) : ?>
-                                <a href="<?php echo esc_url(add_query_arg('proc_view', 'historial', $base_url)); ?>">Historial</a>
+                                <a href="<?php echo esc_url(add_query_arg('proc_view', 'historial', $base_url)); ?>"><?php echo function_exists('cleg_desktop_caption') ? cleg_desktop_caption('Historial', 'Archivo') : 'Historial'; ?></a>
                             <?php endif; ?>
                             <?php if ($show_ai) : ?>
-                                <a href="<?php echo esc_url(add_query_arg('proc_view', 'ia', $base_url)); ?>">Revision</a>
+                                <a href="<?php echo esc_url(add_query_arg('proc_view', 'ia', $base_url)); ?>"><?php echo function_exists('cleg_desktop_caption') ? cleg_desktop_caption('Revision', 'Asistente') : 'Revision'; ?></a>
                             <?php endif; ?>
                         </nav>
                         <div class="cleg-proc-primary-actions">
