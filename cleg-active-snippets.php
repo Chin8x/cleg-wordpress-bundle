@@ -18532,6 +18532,7 @@ if (!function_exists('cleg_payroll_report_lines')) {
             $fixed = cleg_payroll_raw_field($line, 'Fixed Deductions', null);
             $fixed = is_numeric($fixed) ? round($fixed - $manual, 2) : (float) ($detail['deductions']['fixed_deductions'] ?? 0);
             $normalized[] = array(
+                'line_id' => $line['id'] ?? '',
                 'employee_id' => $employee_id !== '' ? $employee_id : md5(cleg_payroll_report_line_name($line, $detail)),
                 'name' => cleg_payroll_report_line_name($line, $detail),
                 'worker_type' => $worker_type,
@@ -18551,6 +18552,7 @@ if (!function_exists('cleg_payroll_report_lines')) {
                 'pr_income_tax' => cleg_payroll_report_line_value($line, 'PR Income Tax Withheld', array('deductions', 'pr_income_tax_withheld')),
                 'contractor_withholding' => cleg_payroll_report_line_value($line, 'Contractor Withholding', array('deductions', 'contractor_withholding')),
                 'fixed_deductions' => $fixed,
+                'plus_adjustments' => cleg_payroll_report_line_value($line, 'Plus Adjustments'),
                 'garnishment' => cleg_payroll_report_line_value($line, 'ASUME / Garnishment'),
                 'loan' => cleg_payroll_report_line_value($line, 'Loan Advance Deduction'),
                 'health' => cleg_payroll_report_line_value($line, 'Health / Voluntary Deduction'),
@@ -18692,7 +18694,7 @@ if (!function_exists('cleg_payroll_report_note_text')) {
 if (!function_exists('cleg_payroll_report_summary')) {
     function cleg_payroll_report_summary($lines) {
         usort($lines, static function ($a, $b) {
-            return strcmp($a['period_end'] ?? '', $b['period_end'] ?? '');
+            return strcmp($a['paid_on'] ?? $a['period_end'] ?? '', $b['paid_on'] ?? $b['period_end'] ?? '');
         });
         $summary = array();
         foreach ((array) $lines as $line) {
@@ -18706,7 +18708,7 @@ if (!function_exists('cleg_payroll_report_summary')) {
                     'periods' => array(),
                     'lines' => array(),
                 );
-                foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours') as $field) {
+                foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours', 'plus_adjustments') as $field) {
                     $summary[$key][$field] = 0;
                 }
 
@@ -18715,12 +18717,13 @@ if (!function_exists('cleg_payroll_report_summary')) {
                 $summary[$key]['manual_deduction_note'] = '';
                 $summary[$key]['period_pr_note'] = '';
             }
-            $period_key = ($line['period_start'] ?? '') . ' - ' . ($line['period_end'] ?? '');
+            $period_key = $line['paid_on'] ?? (($line['period_start'] ?? '') . ' - ' . ($line['period_end'] ?? ''));
             if (trim($period_key) !== '-') {
                 $summary[$key]['periods'][$period_key] = true;
             }
             $summary[$key]['lines'][] = $line;
-            foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours') as $field) {
+            if (!empty($line['incomplete_payment'])) $summary[$key]['incomplete_payments'] = true;
+            foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours', 'plus_adjustments') as $field) {
                 $summary[$key][$field] += (float) ($line[$field] ?? 0);
             }
             // El saldo es un estado, no un acumulado: conservar el último cierre del trabajador.
@@ -18835,45 +18838,148 @@ if (!function_exists('cleg_payroll_save_export_layout')) {
 }
 add_action('admin_post_cleg_payroll_save_export_layout', 'cleg_payroll_save_export_layout');
 
+if (!function_exists('cleg_payroll_payment_option')) {
+    function cleg_payroll_payment_option() {
+        return 'cleg_confirmed_payments_' . md5(CLEG_AIRTABLE_BASE_ID);
+    }
+
+    function cleg_payroll_save_payment_date() {
+        if (!cleg_payroll_can_manage()) wp_die('Sin permiso para registrar pagos.');
+        check_admin_referer('cleg_payroll_payment_date', 'payment_nonce');
+        $id = sanitize_text_field(wp_unslash($_POST['line_id'] ?? ''));
+        $date = sanitize_text_field(wp_unslash($_POST['paid_on'] ?? ''));
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, cleg_payroll_timezone());
+        if (!preg_match('/^rec[a-zA-Z0-9]{14}$/D', $id) || !$parsed || $parsed->format('Y-m-d') !== $date
+            || $date > wp_date('Y-m-d', null, cleg_payroll_timezone())) wp_die('Fecha o cierre no válido.');
+        $source = cleg_payroll_records(CLEG_AIRTABLE_PAYROLL_LINES_TABLE, array('filterByFormula' => "RECORD_ID()='{$id}'"));
+        if (is_wp_error($source) || count($source) !== 1) wp_die('No se pudo verificar el cierre.');
+        $line = cleg_payroll_report_lines('', '', $source)[0];
+        $saved = (array) get_option(cleg_payroll_payment_option(), array());
+        $register = cleg_payroll_payment_register();
+        if (is_wp_error($register)) wp_die('No se pudo verificar el registro de pagos.');
+        foreach ($register as $entry) {
+            if (($entry['fields']['Payment Key'] ?? '') === $id) wp_die('Ya se registró este pago.');
+        }
+        if ($line['net_pay'] <= 0 || round($line['gross_pay'] - $line['total_deductions'] - $line['net_pay'], 2) != 0) wp_die('Verifica el neto del cierre.');
+        $saved[$id] = array('fields' => array(
+            'Payment Key' => $id, 'Paid On' => $date, 'Worker Name' => $line['name'], 'Employee ID' => $line['employee_id'],
+            'Worker Tax Type' => $line['worker_type'], 'Gross Pay' => $line['gross_pay'], 'Deductions' => $line['total_deductions'],
+            'Net Pay' => $line['net_pay'], 'Recorded By' => get_current_user_id(), 'Recorded At' => gmdate('c'),
+        ));
+        if (!update_option(cleg_payroll_payment_option(), $saved, false)) wp_die('No se pudo registrar el pago.');
+        wp_safe_redirect(add_query_arg(array('report_month' => substr($date, 0, 7), 'worker_id' => $line['employee_id']), home_url('/payroll-reportes/')));
+        exit;
+    }
+    add_action('admin_post_cleg_payroll_payment_date', 'cleg_payroll_save_payment_date');
+}
+
+if (!function_exists('cleg_payroll_payment_register')) {
+    function cleg_payroll_payment_register() {
+        $external = defined('CLEG_AIRTABLE_PAYMENTS_TABLE') ? cleg_payroll_records(CLEG_AIRTABLE_PAYMENTS_TABLE) : array();
+        if (is_wp_error($external)) return $external;
+        return array_merge($external, array_values((array) get_option(cleg_payroll_payment_option(), array())));
+    }
+}
+
+if (!function_exists('cleg_payroll_accounting_lines')) {
+    // Match by source ID, never by name, pay period, creation date or estimated payday.
+    function cleg_payroll_accounting_lines($start, $end, $payments = null, $sources = null) {
+        if ($payments === null) $payments = cleg_payroll_payment_register();
+        if (is_wp_error($payments)) return $payments;
+        $selected = array();
+        $ids = array();
+        foreach ($payments as $payment) {
+            $f = $payment['fields'];
+            $date = $f['Paid On'] ?? '';
+            if ($date < $start || $date > $end) continue;
+            $key = trim($f['Payment Key'] ?? '');
+            if (!$key || isset($selected[$key]) || empty($f['Employee ID']) || empty($f['Worker Name']) || empty($f['Worker Tax Type'])
+                || !is_numeric($f['Gross Pay'] ?? null) || !is_numeric($f['Deductions'] ?? null) || !is_numeric($f['Net Pay'] ?? null)
+                || round($f['Gross Pay'] - $f['Deductions'] - $f['Net Pay'], 2) != 0) {
+                return new WP_Error('payment_invalid', 'Hay pagos incompletos, duplicados o sin cuadrar. Revisa el registro de pagos.');
+            }
+            $selected[$key] = $f;
+            if (preg_match('/^rec[a-zA-Z0-9]{14}$/D', $key)) $ids[] = $key;
+        }
+        if ($sources === null) {
+            $sources = array();
+            foreach (array_chunk($ids, 30) as $chunk) {
+                $formula = "OR(RECORD_ID()='" . implode("',RECORD_ID()='", $chunk) . "')";
+                $records = cleg_payroll_records(CLEG_AIRTABLE_PAYROLL_LINES_TABLE, array('filterByFormula' => $formula));
+                if (is_wp_error($records)) return $records;
+                $sources = array_merge($sources, $records);
+            }
+        }
+        $by_id = array_column($sources, null, 'id');
+        $lines = array();
+        foreach ($selected as $key => $f) {
+            $source = $by_id[$key] ?? null;
+            if ($source && (($source['fields']['Employee'][0] ?? '') !== $f['Employee ID']
+                || round(($source['fields']['Gross Pay'] ?? 0) - $f['Gross Pay'], 2) != 0
+                || round(($source['fields']['Net Pay'] ?? 0) - $f['Net Pay'], 2) != 0)) {
+                return new WP_Error('payment_conflict', 'El pago no coincide con su cierre. Verifica los importes y el trabajador.');
+            }
+            $record = $source ?: array('fields' => array(
+                'Employee' => array($f['Employee ID']), 'Worker Tax Type' => $f['Worker Tax Type'],
+                'Gross Pay' => $f['Gross Pay'], 'Net Pay' => $f['Net Pay'], 'Calculation Status' => 'Needs Review',
+            ));
+            $line = cleg_payroll_report_lines($start, $end, array($record))[0];
+            $line['name'] = $f['Worker Name'];
+            $line['paid_on'] = $f['Paid On'];
+            $line['total_deductions'] = $f['Deductions'];
+            $line['incomplete_payment'] = !$source;
+            $lines[] = $line;
+        }
+        return $lines;
+    }
+}
+
+// Monthly accounting statement. The six columns mirror the accounting email.
 if (!function_exists('cleg_payroll_report_ach_pdf')) {
     function cleg_payroll_report_ach_pdf($period_label, $summary, $close_payment_date = '') {
-        $layout = cleg_payroll_export_layout();
-        $selected_columns = array_values(array_diff(array_intersect($layout['columns'], array_keys(cleg_payroll_export_columns())), array('ach')));
-        $include_note = in_array('note', $selected_columns, true);
-        $columns = array_values(array_diff($selected_columns, array('note')));
-        if ($include_note) $columns[] = 'note';
-        if (empty($columns)) $columns = array('name', 'close_date', 'hours', 'gross', 'deductions', 'net');
-        $labels = cleg_payroll_export_columns();
-        $logo = function_exists('cleg_emp_payroll_pdf_logo_data') ? cleg_emp_payroll_pdf_logo_data() : '';
-        $content = cleg_payroll_report_pdf_text(42, 668, 15, $period_label, 'F2');
-        $content .= cleg_payroll_report_pdf_text(42, 650, 10, 'Payroll para ACH / contabilidad', 'F1', '0.31 0.38 0.46');
-        $width = 520 / max(1, count($columns));
-        $y = 620;
-        foreach ($columns as $i => $column) $content .= cleg_payroll_report_pdf_text(42 + ($i * $width), $y, 7, $labels[$column], 'F2', '0.31 0.38 0.46');
-        $header = $content;
+        $x = array(27, 131, 215, 287, 389, 463);
+        $header = "0.035 0.10 0.19 rg\n0 711 612 81 re f\n";
+        $header .= cleg_payroll_report_pdf_text(27, 757, 16, 'C&L ENGINEERING GROUP LLC', 'F2', '1 1 1');
+        $header .= cleg_payroll_report_pdf_text(27, 732, 11, 'Nomina   /   ' . $period_label . '   /   Por fecha de pago', 'F1', '1 1 1');
+        $header .= "0.91 0.94 0.97 rg\n20 667 572 28 re f\n";
+        foreach (array('Trabajador', 'Horas', 'Bruto', 'Deducciones', 'Neto', 'Aportes patronales') as $i => $title) {
+            $header .= cleg_payroll_report_pdf_text($x[$i], 677, 9, $title, 'F2');
+        }
         $pages = array();
-        $y -= 20;
-        foreach ($summary as $worker) {
-            if ($y < 70) {
+        $content = $header;
+        $y = 646;
+        foreach ($summary as $w) {
+            $partial = !empty($w['incomplete_payments']);
+            $hours = array(cleg_payroll_format_hours($w['hours']), 'Reg. ' . cleg_payroll_format_hours($w['regular_hours']), 'Extra ' . cleg_payroll_format_hours($w['extra_hours']));
+            if ($partial) $hours[] = 'Horas parciales';
+            $deductions = cleg_payroll_report_deduction_items($w);
+            $pending = round($w['total_deductions'] - array_sum(array_intersect_key($w, array_flip(array('ss_employee','medicare_employee','sinot_employee','pr_income_tax','contractor_withholding','fixed_deductions','manual_deduction','garnishment','loan','health')))), 2);
+            if ($pending != 0) $deductions[] = 'Sin detallar ' . cleg_payroll_money($pending);
+            $employer = array(cleg_payroll_money($w['employer_ss'] + $w['employer_medicare']), 'SS patronal ' . cleg_payroll_money($w['employer_ss']), 'Medicare patronal ' . cleg_payroll_money($w['employer_medicare']));
+            if ($partial) $employer[] = 'Aportes parciales';
+            $cells = array(
+                explode("\n", wordwrap($w['name'], 15, "\n", true)), $hours, array(cleg_payroll_money($w['gross_pay'])),
+                array_merge(array(cleg_payroll_money($w['total_deductions'])), $deductions), array(cleg_payroll_money($w['net_pay'])), $employer,
+            );
+            $height = max(array_map('count', $cells)) * 14 + 24;
+            if ($y - $height < 72) {
                 $pages[] = $content;
                 $content = $header;
-                $y = 600;
+                $y = 646;
             }
-            foreach ($columns as $i => $column) {
-                $value = '';
-                if ($column === 'name') $value = $worker['name'] ?? '';
-                elseif ($column === 'close_date') $value = count($worker['periods']) === 1 ? ($worker['lines'][0]['period_end'] ?? '') : 'Varios';
-                elseif ($column === 'hours') $value = cleg_payroll_format_hours($worker['hours'] ?? 0);
-                elseif ($column === 'gross') $value = cleg_payroll_money($worker['gross_pay'] ?? 0);
-                elseif ($column === 'deductions') $value = cleg_payroll_money($worker['total_deductions'] ?? 0);
-                elseif ($column === 'net') $value = cleg_payroll_money($worker['net_pay'] ?? 0);
-                elseif ($column === 'note') $value = cleg_payroll_report_note_text($worker);
-                $content .= cleg_payroll_report_pdf_text(42 + ($i * $width), $y, 7, cleg_payroll_report_pdf_truncate((string) $value, $column === 'name' ? 22 : 18));
+            foreach ($cells as $column => $values) {
+                foreach ($values as $line => $value) {
+                    $content .= cleg_payroll_report_pdf_text($x[$column], $y - $line * 14, $line ? 7.5 : 9, $value, $line ? 'F1' : 'F2');
+                }
             }
-            $y -= 19;
+            $y -= $height;
+            $content .= "0.86 0.89 0.93 rg\n20 " . ($y + 16) . " 572 1 re f\n";
+        }
+        if (array_filter(array_column($summary, 'incomplete_payments'))) {
+            $content .= cleg_payroll_report_pdf_text(27, 69, 8, 'Hay pagos sin cierre vinculado. Bruto, deducciones y neto incluyen esos pagos. Horas y aportes solo incluyen cierres vinculados.');
         }
         $pages[] = $content . cleg_payroll_pdf_totals($summary);
-        return cleg_payroll_report_pdf_document($pages, $logo);
+        return cleg_payroll_report_pdf_document($pages);
     }
 }
 
@@ -18890,7 +18996,7 @@ if (!function_exists('cleg_payroll_report_csv_rows')) {
             return $rows;
         }
 
-        $rows[] = array('Trabajador', 'Tipo', 'Forma', 'Periodos', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto calculado', 'SS patronal', 'Medicare patronal', 'Costo patronal', 'Vacaciones acum.', 'Enfermedad acum.');
+        $rows[] = array('Trabajador', 'Tipo', 'Forma', 'Periodos', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto calculado', 'SS patronal', 'Medicare patronal', 'Costo patronal', 'Vacaciones acum.', 'Enfermedad acum.', 'Vacaciones usadas', 'Saldo vacaciones', 'Enfermedad usada', 'Saldo enfermedad', 'Fechas enfermedad ya pagada');
         foreach ($summary as $worker) {
             if ($report === '480' && ($worker['worker_type'] ?? '') === 'Employee - Full Payroll') {
                 continue;
@@ -18898,7 +19004,7 @@ if (!function_exists('cleg_payroll_report_csv_rows')) {
             if ($report === 'employees' && ($worker['worker_type'] ?? '') !== 'Employee - Full Payroll') {
                 continue;
             }
-            $rows[] = array($worker['name'], $worker['worker_type'], $worker['form_type'], count($worker['periods'] ?? array()), round($worker['hours'], 2), round($worker['regular_hours'], 2), round($worker['extra_hours'], 2), round($worker['gross_pay'], 2), round($worker['ss_employee'], 2), round($worker['medicare_employee'], 2), round($worker['sinot_employee'], 2), round($worker['pr_income_tax'], 2), round($worker['contractor_withholding'], 2), round($worker['total_deductions'], 2), round($worker['net_pay'], 2), round($worker['employer_ss'], 2), round($worker['employer_medicare'], 2), round($worker['employer_cost'], 2), round($worker['vacation_accrued'], 2), round($worker['sick_accrued'], 2));
+            $rows[] = array($worker['name'], $worker['worker_type'], $worker['form_type'], count($worker['periods'] ?? array()), round($worker['hours'], 2), round($worker['regular_hours'], 2), round($worker['extra_hours'], 2), round($worker['gross_pay'], 2), round($worker['ss_employee'], 2), round($worker['medicare_employee'], 2), round($worker['sinot_employee'], 2), round($worker['pr_income_tax'], 2), round($worker['contractor_withholding'], 2), round($worker['total_deductions'], 2), round($worker['net_pay'], 2), round($worker['employer_ss'], 2), round($worker['employer_medicare'], 2), round($worker['employer_cost'], 2), round($worker['vacation_accrued'], 2), round($worker['sick_accrued'], 2), $worker['vacation_used'], $worker['vacation_balance'], $worker['sick_used'], $worker['sick_balance'], implode(' | ', $worker['paid_sick_days'] ?? array()));
         }
         return $rows;
     }
@@ -18925,6 +19031,8 @@ if (!function_exists('cleg_payroll_reports_export')) {
             wp_die(esc_html($lines->get_error_message()));
         }
         $summary = cleg_payroll_apply_export_layout(cleg_payroll_report_summary(cleg_payroll_report_worker_filter(cleg_payroll_report_filtered_lines($lines, $type), $worker_id)));
+        $summary = cleg_payroll_report_paid_sick($summary, $start, $end);
+        if (is_wp_error($summary)) wp_die('No se pudo verificar el historial de enfermedad.');
         $rows = cleg_payroll_report_csv_rows($summary, $report);
         $filename = 'cleg-payroll-' . $report . '-' . $period_value . '.csv';
 
@@ -18988,6 +19096,38 @@ if (!function_exists('cleg_payroll_report_pdf_text')) {
     }
 }
 
+// Reporting only. These administrative corrections have already been paid.
+if (!function_exists('cleg_payroll_report_paid_sick')) {
+    function cleg_payroll_report_paid_sick($summary, $start, $end, $records = null) {
+        if (!$summary) return $summary;
+        if ($records === null) $records = cleg_hr_paid_sick_records();
+        if (is_wp_error($records)) return $records;
+        $days = array();
+        foreach ($records as $record) {
+            $f = $record['fields'] ?? array();
+            $id = $f['Employee'][0] ?? '';
+            $day = $f['Start Date'] ?? '';
+            if (!isset($summary[$id]) || $day < $start || $day > $end || ($f['Status'] ?? '') !== 'Approved'
+                || ($f['Leave Type'] ?? '') !== 'Sick' || !cleg_hr_is_paid_sick_adjustment($record)) continue;
+            $days[$id][$day] = $f;
+        }
+        foreach ($days as $id => $by_date) {
+            ksort($by_date);
+            $last = end($by_date);
+            $w = &$summary[$id];
+            $w['paid_sick_days'] = array_keys($by_date);
+            $w['paid_sick_hours'] = array_sum(array_column($by_date, 'Used Hours'));
+            $w['sick_used'] += $w['paid_sick_hours'];
+            $last_end = max(array_column($w['lines'], 'period_end') ?: array(''));
+            if ($last['Start Date'] >= $last_end && is_numeric($last['Balance After'] ?? null)) {
+                $w['sick_balance'] = (float) $last['Balance After'];
+            }
+            unset($w);
+        }
+        return $summary;
+    }
+}
+
 if (!function_exists('cleg_payroll_worker_breakdown')) {
     function cleg_payroll_worker_breakdown($w) {
         $items = array(
@@ -19005,7 +19145,11 @@ if (!function_exists('cleg_payroll_worker_breakdown')) {
                 $items[] = $label . ' (h): acumuladas ' . number_format($w[$key . '_accrued'], 2)
                     . '   |   usadas ' . number_format($w[$key . '_used'], 2)
                     . '   |   saldo final ' . (is_numeric($balance) ? number_format($balance, 2) : 'sin dato')
-                    . '   |   pago ' . cleg_payroll_money($w[$key . '_pay']);
+                    . ($key === 'sick' && !empty($w['paid_sick_days']) ? '' : '   |   pago ' . cleg_payroll_money($w[$key . '_pay']));
+            }
+            if (!empty($w['paid_sick_days'])) {
+                $items[] = 'Enfermedad ya pagada: ' . count($w['paid_sick_days']) . ' dias / ' . cleg_payroll_format_hours($w['paid_sick_hours']) . ' incluidos en el uso. Sin pago adicional.';
+                foreach (array_chunk($w['paid_sick_days'], 6) as $dates) $items[] = implode('   ', $dates);
             }
             if ($w['unpaid_hours']) $items[] = 'Licencia sin paga (h): ' . number_format($w['unpaid_hours'], 2);
         }
@@ -19023,10 +19167,12 @@ if (!function_exists('cleg_payroll_worker_breakdown')) {
             if ($delta != 0) $differences[] = $delta;
         }
         if ($differences) {
-            $items[] = 'Revisar deducciones: diferencia ' . cleg_payroll_money(array_sum($differences)) . ' en ' . count($differences) . ' cierre(s). Mayor diferencia absoluta: ' . cleg_payroll_money(max(array_map('abs', $differences)));
+            $items[] = 'Revisar deducciones en ' . count($differences) . ' cierre(s). Mayor diferencia absoluta: ' . cleg_payroll_money(max(array_map('abs', $differences)));
         }
         $other = round($w['gross_pay'] - $w['regular_pay'] - $w['extra_pay'] - $w['vacation_pay'] - $w['sick_pay'], 2);
-        if ($other != 0) $items[] = 'Diferencia entre bruto y pagos detallados: ' . cleg_payroll_money($other);
+        if ($other != 0 && $other == round($w['plus_adjustments'], 2)) {
+            $items[] = 'Ajustes adicionales incluidos en el bruto: ' . cleg_payroll_money($other);
+        } elseif ($other != 0) $items[] = 'Diferencia entre bruto y pagos detallados: ' . cleg_payroll_money($other);
         if (round($w['gross_pay'] - $w['total_deductions'] - $w['net_pay'], 2) != 0) $items[] = 'Revisar: el bruto menos deducciones no coincide con el neto.';
         return $items;
     }
@@ -19096,7 +19242,9 @@ if (!function_exists('cleg_payroll_reports_pdf_export')) {
         $report = isset($_GET['report_file']) ? sanitize_key(wp_unslash($_GET['report_file'])) : 'summary_pdf';
         $base_report = preg_replace('/_pdf$/', '', $report);
         list($start, $end, $period_value, $period_label) = cleg_payroll_report_range($mode, $month, $year);
-        $lines = cleg_payroll_report_lines($start, $end);
+        $lines = $report === 'ach_pdf'
+            ? cleg_payroll_accounting_lines($start, $end)
+            : cleg_payroll_report_lines($start, $end);
         if (is_wp_error($lines)) {
             wp_die(esc_html($lines->get_error_message()));
         }
@@ -19107,6 +19255,11 @@ if (!function_exists('cleg_payroll_reports_pdf_export')) {
             $filtered = array_values(array_filter($filtered, function ($line) { return ($line['worker_type'] ?? '') === 'Employee - Full Payroll'; }));
         }
         $summary = cleg_payroll_apply_export_layout(cleg_payroll_report_summary($filtered));
+        if ($report === 'ach_pdf' && !$summary) wp_die('No hay pagos registrados para estos filtros.');
+        if ($report !== 'ach_pdf') {
+            $summary = cleg_payroll_report_paid_sick($summary, $start, $end);
+            if (is_wp_error($summary)) wp_die('No se pudo verificar el historial de enfermedad.');
+        }
         $close_payment_date = '';
         $pdf = $report === 'ach_pdf' ? cleg_payroll_report_ach_pdf($period_label, $summary, $close_payment_date) : cleg_payroll_report_pdf_summary($period_label, $summary, $base_report === 'details' ? 'details' : 'summary', $close_payment_date);
         $filename = 'cleg-payroll-' . $base_report . '-' . $period_value . '.pdf';
@@ -19175,14 +19328,7 @@ if (!function_exists('cleg_payroll_report_table')) {
             $deduction_label = !empty($deductions) ? implode(' · ', $deductions) : 'Sin deducciones';
             $html .= '<article class="cleg-payroll-report-card"><div class="cleg-payroll-report-card-head"><div><strong>' . esc_html($worker['name']) . '</strong><small>' . esc_html(cleg_payroll_employee_display_type($worker['worker_type'])) . '</small></div><b>' . esc_html(cleg_payroll_money($worker['net_pay'])) . '</b></div><div class="cleg-payroll-report-card-facts"><div><small>Horas</small><strong>' . esc_html(cleg_payroll_format_hours($worker['hours'])) . '</strong></div><div><small>Bruto</small><strong>' . esc_html(cleg_payroll_money($worker['gross_pay'])) . '</strong></div><div><small>Deducciones</small><strong>' . esc_html(cleg_payroll_money($worker['total_deductions'])) . '</strong><span>' . esc_html($deduction_label) . '</span></div><div><small>Aporte patronal</small><strong>' . esc_html(cleg_payroll_money($employer)) . '</strong></div></div>' . cleg_payroll_breakdown_html($worker) . '</article>';
         }
-        $layout = cleg_payroll_export_layout();
-        $settings_html = '<details class="cleg-payroll-pdf-settings cleg-payroll-report-detail-settings"><summary aria-label="Configurar columnas del PDF" title="Configurar columnas del PDF">⚙<span class="screen-reader-text">Configurar columnas del PDF</span></summary><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="cleg_payroll_save_export_layout">' . wp_nonce_field('cleg_payroll_save_export_layout', '_wpnonce', true, false) . '<fieldset><legend>Columnas visibles en el PDF</legend>';
-        foreach (cleg_payroll_export_columns() as $key => $label) {
-            if ($key === 'ach') continue;
-            $settings_html .= '<label><input type="checkbox" name="export_columns[]" value="' . esc_attr($key) . '" ' . checked(in_array($key, $layout['columns'], true), true, false) . '> ' . esc_html($label) . '</label>';
-        }
-        $settings_html .= '</fieldset><button type="submit">Guardar columnas</button></form></details>';
-        $html .= '</div><table><thead><tr><th>Trabajador</th><th>Horas</th><th>Bruto</th><th>Deducciones</th><th>Neto</th><th>Aportes patronales</th><th class="cleg-report-detail-heading">Detalle ' . $settings_html . '</th></tr></thead><tbody>';
+        $html .= '</div><table><thead><tr><th>Trabajador</th><th>Horas</th><th>Bruto</th><th>Deducciones</th><th>Neto</th><th>Aportes patronales</th><th class="cleg-report-detail-heading">Detalle</th></tr></thead><tbody>';
         foreach ($summary as $worker) {
             $employer = (float) ($worker['employer_ss'] ?? 0) + (float) ($worker['employer_medicare'] ?? 0);
             $html .= '<tr><td class="cleg-report-worker"><strong>' . esc_html($worker['name']) . ' <small>(' . esc_html(cleg_payroll_employee_display_type($worker['worker_type'])) . ')</small></strong><small>' . esc_html($worker['form_type']) . '</small></td>'
@@ -19214,8 +19360,19 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
             return '<section class="cleg-payroll cleg-admin-ui"><div class="cleg-payroll-empty"><h2>Error reportes</h2><p>' . esc_html($lines->get_error_message()) . '</p></div></section>';
         }
 
+        $register = cleg_payroll_payment_register();
+        $registered_dates = array();
+        if (!is_wp_error($register)) {
+            foreach ($register as $entry) $registered_dates[$entry['fields']['Payment Key'] ?? ''] = $entry['fields']['Paid On'] ?? '';
+        }
+        $cash_lines = cleg_payroll_accounting_lines($start, $end, $register);
+        $options = is_wp_error($cash_lines) ? $lines : array_merge($lines, $cash_lines);
+        $cash = is_wp_error($cash_lines) ? $cash_lines : cleg_payroll_apply_export_layout(cleg_payroll_report_summary(
+            cleg_payroll_report_worker_filter(cleg_payroll_report_filtered_lines($cash_lines, $type), $worker_id)
+        ));
         $filtered = cleg_payroll_report_worker_filter(cleg_payroll_report_filtered_lines($lines, $type), $worker_id);
-        $summary = cleg_payroll_apply_export_layout(cleg_payroll_report_summary($filtered));
+        $summary = cleg_payroll_report_paid_sick(cleg_payroll_apply_export_layout(cleg_payroll_report_summary($filtered)), $start, $end);
+        if (is_wp_error($summary)) return '<p>No se pudo verificar el historial de enfermedad.</p>';
         $totals = cleg_payroll_report_totals($summary);
         $month_options = cleg_payroll_month_options($month);
         $year_options = cleg_payroll_report_year_options($year);
@@ -19261,7 +19418,7 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
                     <label>Trabajador
                         <select name="worker_id" onchange="this.form.submit()">
                             <option value="all">Todos los trabajadores</option>
-                            <?php foreach (cleg_payroll_report_summary($lines) as $worker_option) : ?>
+                            <?php foreach (cleg_payroll_report_summary($options) as $worker_option) : ?>
                                 <option value="<?php echo esc_attr($worker_option['employee_id']); ?>" <?php selected($worker_id, $worker_option['employee_id']); ?>><?php echo esc_html($worker_option['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -19286,11 +19443,53 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
                     </form>
                     <script>(function(){var list=document.querySelector('[data-payroll-sortable]');if(!list)return;var picked=null;list.addEventListener('dragstart',function(e){picked=e.target.closest('.cleg-payroll-export-worker');if(picked)picked.classList.add('is-dragging');});list.addEventListener('dragend',function(){if(picked)picked.classList.remove('is-dragging');picked=null;});list.addEventListener('dragover',function(e){e.preventDefault();var target=e.target.closest('.cleg-payroll-export-worker');if(!picked||!target||target===picked)return;var box=target.getBoundingClientRect();list.insertBefore(picked,e.clientY<box.top+box.height/2?target:target.nextSibling);});})();</script>
                 </details>
+                <section class="cleg-cash-report">
+                    <header><div><h2>Contabilidad por fecha de pago</h2>
+                    <p><?php echo esc_html($period_label); ?> · Solo pagos registrados. Un cierre sin fecha de cobro no se incluye.</p></div>
+                    <?php if (!is_wp_error($cash) && $cash) : ?>
+                        <a class="cleg-payroll-ach-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'ach_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">PDF contable</a>
+                    <?php endif; ?></header>
+                    <?php if (is_wp_error($cash)) : ?>
+                        <p role="alert">No se pudo verificar el registro de pagos. La descarga contable está bloqueada.</p>
+                    <?php elseif (!$cash) : ?>
+                        <p>No hay pagos registrados con estos filtros. Esto no confirma un cobro de cero.</p>
+                    <?php else : ?>
+                        <?php foreach ($cash as $paid_worker) : ?>
+                            <details><summary><?php echo esc_html($paid_worker['name'] . ' · Neto ' . cleg_payroll_money($paid_worker['net_pay'])); ?></summary>
+                            <p><?php echo esc_html('Bruto ' . cleg_payroll_money($paid_worker['gross_pay']) . ' · Deducciones ' . cleg_payroll_money($paid_worker['total_deductions'])); ?></p>
+                            <?php foreach ($paid_worker['lines'] as $paid_line) : ?>
+                                <p><?php echo esc_html($paid_line['paid_on'] . ' · ' . cleg_payroll_money($paid_line['net_pay']) . ($paid_line['incomplete_payment'] ? ' · Sin cierre vinculado. Horas y aportes parciales.' : ' · Cierre ' . $paid_line['period_end'])); ?></p>
+                            <?php endforeach; ?>
+                            </details>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                    <?php if (cleg_payroll_can_manage() && $filtered && !is_wp_error($register)) : ?>
+                    <details>
+                        <summary>Registrar fecha de cobro de un cierre</summary>
+                        <p>Selecciona el mes del cierre para encontrarlo. Confirma la fecha con el comprobante. Este registro no transfiere dinero.</p>
+                        <?php foreach ($filtered as $item) :
+                            $key = $item['line_id'];
+                            if (!$key) continue; ?>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0">
+                                <strong><?php echo esc_html($item['name'] . ' · ' . $item['period_end'] . ' · ' . cleg_payroll_money($item['net_pay'])); ?></strong>
+                                <?php if (isset($registered_dates[$key])) : ?>
+                                    <span>Cobro <?php echo esc_html($registered_dates[$key]); ?></span>
+                                <?php else : ?>
+                                    <input type="hidden" name="action" value="cleg_payroll_payment_date">
+                                    <input type="hidden" name="line_id" value="<?php echo esc_attr($key); ?>">
+                                    <input type="hidden" name="payment_nonce" value="<?php echo esc_attr(wp_create_nonce('cleg_payroll_payment_date')); ?>">
+                                    <label>Fecha de cobro <input type="date" name="paid_on" required max="<?php echo esc_attr(wp_date('Y-m-d', null, cleg_payroll_timezone())); ?>"></label>
+                                    <button type="submit">Confirmar cobro</button>
+                                <?php endif; ?>
+                            </form>
+                        <?php endforeach; ?>
+                    </details>
+                    <?php endif; ?>
+                </section>
                 <section class="cleg-payroll-report-hero">
-                    <div><span><?php echo esc_html($period_label); ?></span><h2 style="color:#fff!important;-webkit-text-fill-color:#fff!important">Resumen para contabilidad</h2><p>Ambos PDF usan los mismos cierres y filtros. Las columnas configurables se aplican al PDF contable.</p></div>
+                    <div><span><?php echo esc_html($period_label); ?></span><h2 style="color:#fff!important;-webkit-text-fill-color:#fff!important">Nómina por cierre</h2><p>Incluye los periodos que terminan en la selección, aunque se hayan cobrado en otro mes.</p></div>
                     <div class="cleg-payroll-report-actions">
                         <a class="is-primary cleg-payroll-single-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'details_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">PDF detallado</a>
-                        <a class="cleg-payroll-ach-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'ach_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">PDF contable</a>
                     </div>
                 </section>
                 <section class="cleg-payroll-report-kpis">
@@ -19316,6 +19515,12 @@ if (!function_exists('cleg_payroll_report_styles')) {
     function cleg_payroll_report_styles() {
         return <<<'HTML'
 <style>
+.cleg-payroll .cleg-cash-report{width:min(1320px,calc(100% - 24px));margin:16px auto;padding:18px;border:1px solid #d5e0e9;border-radius:16px;box-sizing:border-box;background:white;color:#101f36}
+.cleg-payroll .cleg-cash-report header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.cleg-payroll .cleg-cash-report h2{margin:0;font-size:21px}
+.cleg-payroll .cleg-cash-report p{margin:6px 0;font-size:14px}
+.cleg-payroll .cleg-cash-report summary{cursor:pointer;padding:12px 0;border-top:1px solid #d5e0e9;font-weight:700}
+.cleg-payroll .cleg-cash-report a{background:#06182d;color:white!important;border-radius:10px;padding:12px 18px;font-weight:700}
 body .cleg-payroll .cleg-payroll-export-layout{width:min(1320px,calc(100% - 24px));margin:0 auto 16px;border:1px solid rgba(6,24,45,.12);border-radius:18px;background:#fff;padding:16px;box-sizing:border-box;box-shadow:0 14px 34px rgba(6,24,45,.06)}
 body .cleg-payroll .cleg-payroll-export-layout>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;color:#06182d}body .cleg-payroll .cleg-payroll-export-layout>summary::-webkit-details-marker{display:none}body .cleg-payroll .cleg-payroll-export-layout>summary span{display:grid;gap:3px}body .cleg-payroll .cleg-payroll-export-layout>summary strong{font-size:16px}body .cleg-payroll .cleg-payroll-export-layout>summary small{color:#516579;font-size:12px;font-weight:750}body .cleg-payroll .cleg-payroll-export-layout>summary b{border-radius:999px;background:#06182d;color:#fff;padding:8px 13px;font-size:11px;text-transform:uppercase}
 body .cleg-payroll .cleg-payroll-export-layout h2{margin:0;color:#06182d;font-size:20px}body .cleg-payroll .cleg-payroll-export-layout p{margin:4px 0 12px;color:#516579;font-size:13px}
