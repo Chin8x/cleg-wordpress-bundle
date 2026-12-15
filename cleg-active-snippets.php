@@ -3856,7 +3856,9 @@ if (!function_exists('cleg_app_clock_submit')) {
         $previous_device_user = cleg_app_find_previous_device_user($device_id, $user);
         $audit_flags = array();
         $review_job_site = $is_clock_out && !$is_project_switch && $open_entry ? $open_entry['job_site'] : $job_site;
-        $gps_review = cleg_app_location_review($review_job_site, $latitude, $longitude, $accuracy, $gps_override, $gps_error);
+        $gps_review = $is_project_switch
+            ? array('required' => false, 'reasons' => array(), 'audit_flags' => array(), 'distance' => '', 'note' => '')
+            : cleg_app_location_review($review_job_site, $latitude, $longitude, $accuracy, $gps_override, $gps_error);
         $temporary_job_site = stripos($review_job_site, 'Proyecto Temporal') !== false;
 
         if (in_array('Outside Geofence', $gps_review['reasons'], true) && $geofence_override !== '1') {
@@ -3888,9 +3890,8 @@ if (!function_exists('cleg_app_clock_submit')) {
                 wp_send_json_error(array('message' => 'Escoge un proyecto diferente al actual.'), 400);
             }
 
-            $exit_gps_review = cleg_app_location_review($old_job_site, $latitude, $longitude, $accuracy, $gps_override, $gps_error);
             $old_temporary_job_site = stripos($old_job_site, 'Proyecto Temporal') !== false;
-            $close_audit_flags = $exit_gps_review['audit_flags'];
+            $close_audit_flags = array();
 
             if ($previous_device_user !== '') {
                 $close_audit_flags[] = 'Shared Device Detected';
@@ -3902,38 +3903,22 @@ if (!function_exists('cleg_app_clock_submit')) {
 
             $close_fields = array(
                 'Clock Out Time' => $event_time,
-                'Clock Out Latitude' => $latitude,
-                'Clock Out Longitude' => $longitude,
-                'Clock Out Accuracy' => $accuracy,
-                'Clock Out Map Link' => $map_link,
                 'Approval Status' => 'Pending Review',
                 'Portal Username' => $portal_username,
                 'Device ID' => $device_id,
                 'Previous Device User' => $previous_device_user,
                 'IP Address' => $ip_address,
                 'User Agent' => $user_agent,
-                'Geofence Distance Meters' => $exit_gps_review['distance'],
-                'Clock Out Geofence Distance Meters' => $exit_gps_review['distance'],
-                'GPS Review Required' => $exit_gps_review['required'],
                 'Temporary Job Site Used' => $old_temporary_job_site,
                 'Admin Notes' => trim('Project changed by worker.' . "\nPrevious job site: " . $old_job_site . "\nNew job site: " . $job_site . ($note !== '' ? "\nWorker note: " . $note : '')),
             );
 
-            if (in_array('Outside Geofence', $exit_gps_review['reasons'], true)) {
-                $close_fields['Clock Out Outside Geofence'] = true;
-            }
 
             if (!empty($close_audit_flags)) {
                 $close_fields['Audit Flags'] = array_values(array_unique($close_audit_flags));
             }
 
-            if (!empty($exit_gps_review['reasons'])) {
-                $close_fields['GPS Review Reason'] = array_values(array_unique($exit_gps_review['reasons']));
-            }
 
-            if (!empty($exit_gps_review['note'])) {
-                $close_fields['Admin Notes'] = trim($exit_gps_review['note'] . "\n" . $close_fields['Admin Notes']);
-            }
 
             $close_response = cleg_app_airtable_request('PATCH', CLEG_AIRTABLE_TIME_TABLE, array(
                 'body' => array(
@@ -3959,33 +3944,20 @@ if (!function_exists('cleg_app_clock_submit')) {
                 'Job Site Name' => $job_site,
                 'Job Site Selection Type' => 'Portal',
                 'Clock In Time' => $event_time,
-                'Clock In Latitude' => $latitude,
-                'Clock In Longitude' => $longitude,
-                'Clock In Accuracy' => $accuracy,
-                'Clock In Map Link' => $map_link,
                 'Approval Status' => 'Open',
                 'Device ID' => $device_id,
                 'Previous Device User' => $previous_device_user,
                 'IP Address' => $ip_address,
                 'User Agent' => $user_agent,
-                'Geofence Distance Meters' => $gps_review['distance'],
-                'Clock In Geofence Distance Meters' => $gps_review['distance'],
-                'GPS Review Required' => $gps_review['required'],
                 'Temporary Job Site Used' => $temporary_job_site,
                 'Admin Notes' => trim('New segment opened by worker project change.' . "\nPrevious job site: " . $old_job_site . ($note !== '' ? "\nWorker note: " . $note : '')),
             );
 
-            if (in_array('Outside Geofence', $gps_review['reasons'], true)) {
-                $open_fields['Clock In Outside Geofence'] = true;
-            }
 
             if (!empty($audit_flags)) {
                 $open_fields['Audit Flags'] = array_values(array_unique($audit_flags));
             }
 
-            if (!empty($gps_review['reasons'])) {
-                $open_fields['GPS Review Reason'] = array_values(array_unique($gps_review['reasons']));
-            }
 
             if ($employee_email !== '') {
                 $open_fields['Employee Email'] = $employee_email;
@@ -3995,9 +3967,6 @@ if (!function_exists('cleg_app_clock_submit')) {
                 $open_fields['Admin Notes'] = trim($open_fields['Admin Notes'] . "\nShared device detected. Previous user: " . $previous_device_user . '. Current user: ' . $portal_username);
             }
 
-            if (!empty($gps_review['note'])) {
-                $open_fields['Admin Notes'] = trim($gps_review['note'] . "\n" . $open_fields['Admin Notes']);
-            }
 
             if ($temporary_job_site) {
                 $open_fields['Admin Notes'] = trim($open_fields['Admin Notes'] . "\nTemporary Job Site used. Admin must assign/correct real project if needed.");
@@ -4868,7 +4837,7 @@ if (!function_exists('cleg_app_script')) {
                     event.preventDefault();
                     button.disabled = true;
                     setButtonText('Marcando...');
-                    message.textContent = 'Buscando tu ubicacion...';
+                    message.textContent = isSwitchingProject ? 'Cambiando proyecto...' : 'Buscando tu ubicacion...';
                     message.classList.remove('is-warning');
 
                     const isStartingShift = app.getAttribute('data-working') !== '1';
@@ -4885,11 +4854,11 @@ if (!function_exists('cleg_app_script')) {
                         return;
                     }
 
-                    const position = await getPosition();
+                    const position = isSwitchingProject ? {} : await getPosition();
                     const gpsOverride = form.querySelector('[data-gps-override]');
                     const gpsError = form.querySelector('[data-gps-error]');
 
-                    if ((!position.latitude || !position.longitude) && gpsOverride && gpsOverride.value !== '1') {
+                    if (!isSwitchingProject && (!position.latitude || !position.longitude) && gpsOverride && gpsOverride.value !== '1') {
                         gpsOverride.value = '1';
                         if (gpsError) gpsError.value = position.error || 'No se pudo usar tu ubicacion.';
                         button.disabled = false;
@@ -18517,9 +18486,8 @@ if (!function_exists('cleg_payroll_report_line_name')) {
 if (!function_exists('cleg_payroll_report_line_value')) {
     function cleg_payroll_report_line_value($line, $field, $detail_path = array(), $default = 0) {
         $value = cleg_payroll_raw_field($line, $field, null);
-        if ($value !== null && $value !== '') {
-            return cleg_payroll_number($value, $default);
-        }
+        if (is_numeric($value)) return (float) $value;
+        if (!$detail_path) return (float) $default;
 
         $detail = json_decode((string) cleg_payroll_raw_field($line, 'Calculation Detail JSON', ''), true);
         $cursor = is_array($detail) ? $detail : array();
@@ -18535,7 +18503,7 @@ if (!function_exists('cleg_payroll_report_line_value')) {
 
 if (!function_exists('cleg_payroll_report_lines')) {
     function cleg_payroll_report_lines($start, $end, $provided_lines = null) {
-        if (is_array($provided_lines) && !empty($provided_lines)) {
+        if (is_array($provided_lines)) {
             $lines = $provided_lines;
         } else {
         $formula = "AND(OR({Period End}='{$start}',IS_AFTER({Period End},'{$start}')),OR({Period End}='{$end}',IS_BEFORE({Period End},'{$end}')))";
@@ -18559,6 +18527,10 @@ if (!function_exists('cleg_payroll_report_lines')) {
             $worker_type = cleg_payroll_default_tax_type(cleg_payroll_field($line, 'Worker Tax Type', $detail['employee']['tax_type'] ?? 'Employee - Full Payroll'));
             $gross = cleg_payroll_report_line_value($line, 'Gross Pay', array('pay', 'gross_pay'));
             $net = cleg_payroll_report_line_value($line, 'Net Pay', array('pay', 'net_pay'));
+            // Fixed Deductions includes manual amounts on saved lines.
+            $manual = cleg_payroll_report_line_value($line, 'Manual Deduction', array('deductions', 'manual_deduction'));
+            $fixed = cleg_payroll_raw_field($line, 'Fixed Deductions', null);
+            $fixed = is_numeric($fixed) ? round($fixed - $manual, 2) : (float) ($detail['deductions']['fixed_deductions'] ?? 0);
             $normalized[] = array(
                 'employee_id' => $employee_id !== '' ? $employee_id : md5(cleg_payroll_report_line_name($line, $detail)),
                 'name' => cleg_payroll_report_line_name($line, $detail),
@@ -18578,19 +18550,25 @@ if (!function_exists('cleg_payroll_report_lines')) {
                 'sinot_employee' => cleg_payroll_report_line_value($line, 'SINOT Employee', array('deductions', 'sinot_employee')),
                 'pr_income_tax' => cleg_payroll_report_line_value($line, 'PR Income Tax Withheld', array('deductions', 'pr_income_tax_withheld')),
                 'contractor_withholding' => cleg_payroll_report_line_value($line, 'Contractor Withholding', array('deductions', 'contractor_withholding')),
-                'fixed_deductions' => cleg_payroll_report_line_value($line, 'Fixed Deductions', array('deductions', 'fixed_deductions')),
-                'manual_deduction' => cleg_payroll_report_line_value($line, 'Manual Deduction', array('deductions', 'manual_deduction')),
-                'total_deductions' => cleg_payroll_report_line_value($line, 'Total Deductions', array(), max(0, $gross - $net)),
+                'fixed_deductions' => $fixed,
+                'garnishment' => cleg_payroll_report_line_value($line, 'ASUME / Garnishment'),
+                'loan' => cleg_payroll_report_line_value($line, 'Loan Advance Deduction'),
+                'health' => cleg_payroll_report_line_value($line, 'Health / Voluntary Deduction'),
+                'vacation_pay' => (float) ($detail['leave']['vacation_paid_amount'] ?? 0),
+                'sick_pay' => (float) ($detail['leave']['sick_paid_amount'] ?? 0),
+                'unpaid_hours' => (float) ($detail['leave']['unpaid_hours'] ?? 0),
+                'manual_deduction' => $manual,
+                'total_deductions' => cleg_payroll_report_line_value($line, 'Total Deductions', array(), round($gross - $net, 2)),
                 'net_pay' => $net,
                 'employer_ss' => cleg_payroll_report_line_value($line, 'Employer Social Security', array('employer', 'social_security')),
                 'employer_medicare' => cleg_payroll_report_line_value($line, 'Employer Medicare', array('employer', 'medicare')),
                 'employer_cost' => cleg_payroll_report_line_value($line, 'Total Employer Cost', array('employer', 'total_cost'), $gross + cleg_payroll_report_line_value($line, 'Employer Social Security', array('employer', 'social_security')) + cleg_payroll_report_line_value($line, 'Employer Medicare', array('employer', 'medicare'))),
                 'vacation_accrued' => cleg_payroll_report_line_value($line, 'Vacation Accrued Hours', array('pto', 'vacation_accrued')),
                 'sick_accrued' => cleg_payroll_report_line_value($line, 'Sick Accrued Hours', array('pto', 'sick_accrued')),
-                'vacation_used' => cleg_payroll_report_line_value($line, 'Vacation Used Hours', array('leave', 'vacation_used_hours')),
-                'sick_used' => cleg_payroll_report_line_value($line, 'Sick Used Hours', array('leave', 'sick_used_hours')),
-                'vacation_balance' => cleg_payroll_report_line_value($line, 'Vacation Balance Hours', array('pto', 'vacation_balance_after')),
-                'sick_balance' => cleg_payroll_report_line_value($line, 'Sick Balance Hours', array('pto', 'sick_balance_after')),
+                'vacation_used' => cleg_payroll_report_line_value($line, 'Vacation Used Hours', array('leave', 'vacation_used_hours'), $detail['pto']['vacation_used'] ?? 0),
+                'sick_used' => cleg_payroll_report_line_value($line, 'Sick Used Hours', array('leave', 'sick_used_hours'), $detail['pto']['sick_used'] ?? 0),
+                'vacation_balance' => cleg_payroll_raw_field($line, 'Vacation Balance Hours', $detail['pto']['vacation_balance_after'] ?? null),
+                'sick_balance' => cleg_payroll_raw_field($line, 'Sick Balance Hours', $detail['pto']['sick_balance_after'] ?? null),
                 'status' => cleg_payroll_field($line, 'Calculation Status', 'Ready to Pay'),
             );
         }
@@ -18643,7 +18621,7 @@ if (!function_exists('cleg_payroll_report_lines_from_data')) {
                 'contractor_withholding' => (float) ($row['contractor_withholding'] ?? 0),
                 'fixed_deductions' => (float) ($row['fixed_deductions'] ?? 0),
                 'manual_deduction' => (float) ($row['manual_deduction'] ?? 0),
-                'total_deductions' => (float) ($row['total_deductions'] ?? max(0, $gross - $net)),
+                'total_deductions' => (float) ($row['total_deductions'] ?? round($gross - $net, 2)),
                 'net_pay' => $net,
                 'employer_ss' => (float) ($row['employer_social_security'] ?? 0),
                 'employer_medicare' => (float) ($row['employer_medicare'] ?? 0),
@@ -18683,15 +18661,16 @@ if (!function_exists('cleg_payroll_report_deduction_items')) {
         $is_employee = ($worker['worker_type'] ?? '') === 'Employee - Full Payroll';
         if ($is_employee) {
             foreach (array('ss_employee' => 'SS', 'medicare_employee' => 'Medicare', 'sinot_employee' => 'SINOT', 'pr_income_tax' => 'Income Tax PR') as $field => $label) {
-                if ((float) ($worker[$field] ?? 0) > 0) {
+                if ((float) ($worker[$field] ?? 0) != 0) {
                     $items[] = $label . ' ' . cleg_payroll_money($worker[$field]);
                 }
             }
-        } elseif ((float) ($worker['contractor_withholding'] ?? 0) > 0) {
+        }
+        if ((float) ($worker['contractor_withholding'] ?? 0) != 0) {
             $items[] = 'Retención 480 ' . cleg_payroll_money($worker['contractor_withholding']);
         }
-        foreach (array('fixed_deductions' => 'Fijas', 'manual_deduction' => 'Manual') as $field => $label) {
-            if ((float) ($worker[$field] ?? 0) > 0) {
+        foreach (array('garnishment' => 'ASUME', 'loan' => 'Anticipo', 'health' => 'Salud', 'fixed_deductions' => 'Fijas', 'manual_deduction' => 'Manual') as $field => $label) {
+            if ((float) ($worker[$field] ?? 0) != 0) {
                 $items[] = $label . ' ' . cleg_payroll_money($worker[$field]);
             }
         }
@@ -18712,6 +18691,9 @@ if (!function_exists('cleg_payroll_report_note_text')) {
 
 if (!function_exists('cleg_payroll_report_summary')) {
     function cleg_payroll_report_summary($lines) {
+        usort($lines, static function ($a, $b) {
+            return strcmp($a['period_end'] ?? '', $b['period_end'] ?? '');
+        });
         $summary = array();
         foreach ((array) $lines as $line) {
             $key = $line['employee_id'] ?: md5($line['name']);
@@ -18724,11 +18706,10 @@ if (!function_exists('cleg_payroll_report_summary')) {
                     'periods' => array(),
                     'lines' => array(),
                 );
-                foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used') as $field) {
+                foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours') as $field) {
                     $summary[$key][$field] = 0;
                 }
-                $summary[$key]['vacation_balance'] = 0;
-                $summary[$key]['sick_balance'] = 0;
+
                 $summary[$key]['ach_number'] = (string) ($line['ach_number'] ?? '');
                 $summary[$key]['manual_extra_note'] = '';
                 $summary[$key]['manual_deduction_note'] = '';
@@ -18739,12 +18720,12 @@ if (!function_exists('cleg_payroll_report_summary')) {
                 $summary[$key]['periods'][$period_key] = true;
             }
             $summary[$key]['lines'][] = $line;
-            foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used') as $field) {
+            foreach (array('hours', 'regular_hours', 'extra_hours', 'regular_pay', 'extra_pay', 'gross_pay', 'taxable_wages', 'ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'total_deductions', 'net_pay', 'employer_ss', 'employer_medicare', 'employer_cost', 'vacation_accrued', 'sick_accrued', 'vacation_used', 'sick_used', 'garnishment', 'loan', 'health', 'vacation_pay', 'sick_pay', 'unpaid_hours') as $field) {
                 $summary[$key][$field] += (float) ($line[$field] ?? 0);
             }
             // El saldo es un estado, no un acumulado: conservar el último cierre del trabajador.
-            $summary[$key]['vacation_balance'] = (float) ($line['vacation_balance'] ?? $summary[$key]['vacation_balance']);
-            $summary[$key]['sick_balance'] = (float) ($line['sick_balance'] ?? $summary[$key]['sick_balance']);
+            $summary[$key]['vacation_balance'] = $line['vacation_balance'] ?? null;
+            $summary[$key]['sick_balance'] = $line['sick_balance'] ?? null;
             foreach (array('manual_extra_note', 'manual_deduction_note', 'period_pr_note') as $note_field) {
                 if (trim((string) ($line[$note_field] ?? '')) !== '') $summary[$key][$note_field] = (string) $line[$note_field];
             }
@@ -18780,7 +18761,7 @@ if (!function_exists('cleg_payroll_report_totals')) {
 
 if (!function_exists('cleg_payroll_export_columns')) {
     function cleg_payroll_export_columns() {
-        return array('name' => 'Trabajador', 'ach' => 'ACH', 'close_date' => 'Fecha del cierre/pago', 'hours' => 'Horas', 'gross' => 'Bruto', 'deductions' => 'Deducciones', 'net' => 'Neto', 'note' => 'Nota');
+        return array('name' => 'Trabajador', 'ach' => 'ACH', 'close_date' => 'Fin de periodo', 'hours' => 'Horas', 'gross' => 'Bruto', 'deductions' => 'Deducciones', 'net' => 'Neto', 'note' => 'Nota');
     }
 }
 
@@ -18869,12 +18850,19 @@ if (!function_exists('cleg_payroll_report_ach_pdf')) {
         $width = 520 / max(1, count($columns));
         $y = 620;
         foreach ($columns as $i => $column) $content .= cleg_payroll_report_pdf_text(42 + ($i * $width), $y, 7, $labels[$column], 'F2', '0.31 0.38 0.46');
+        $header = $content;
+        $pages = array();
         $y -= 20;
         foreach ($summary as $worker) {
+            if ($y < 70) {
+                $pages[] = $content;
+                $content = $header;
+                $y = 600;
+            }
             foreach ($columns as $i => $column) {
                 $value = '';
                 if ($column === 'name') $value = $worker['name'] ?? '';
-                elseif ($column === 'close_date') $value = $close_payment_date ?? '';
+                elseif ($column === 'close_date') $value = count($worker['periods']) === 1 ? ($worker['lines'][0]['period_end'] ?? '') : 'Varios';
                 elseif ($column === 'hours') $value = cleg_payroll_format_hours($worker['hours'] ?? 0);
                 elseif ($column === 'gross') $value = cleg_payroll_money($worker['gross_pay'] ?? 0);
                 elseif ($column === 'deductions') $value = cleg_payroll_money($worker['total_deductions'] ?? 0);
@@ -18883,9 +18871,9 @@ if (!function_exists('cleg_payroll_report_ach_pdf')) {
                 $content .= cleg_payroll_report_pdf_text(42 + ($i * $width), $y, 7, cleg_payroll_report_pdf_truncate((string) $value, $column === 'name' ? 22 : 18));
             }
             $y -= 19;
-            if ($y < 70) break;
         }
-        return cleg_payroll_report_pdf_document($content, $logo);
+        $pages[] = $content . cleg_payroll_pdf_totals($summary);
+        return cleg_payroll_report_pdf_document($pages, $logo);
     }
 }
 
@@ -18893,16 +18881,16 @@ if (!function_exists('cleg_payroll_report_csv_rows')) {
     function cleg_payroll_report_csv_rows($summary, $report) {
         $rows = array();
         if ($report === 'details') {
-            $rows[] = array('Trabajador', 'Tipo', 'Periodo inicio', 'Periodo fin', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto', 'SS patronal', 'Medicare patronal', 'Costo patronal');
+            $rows[] = array('Trabajador', 'Tipo', 'Periodo inicio', 'Periodo fin', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto', 'SS patronal', 'Medicare patronal', 'Costo patronal', 'Vacaciones acumuladas', 'Vacaciones usadas', 'Saldo vacaciones', 'Enfermedad acumulada', 'Enfermedad usada', 'Saldo enfermedad');
             foreach ($summary as $worker) {
                 foreach (($worker['lines'] ?? array()) as $line) {
-                    $rows[] = array($line['name'], $line['worker_type'], $line['period_start'], $line['period_end'], round($line['hours'], 2), round($line['regular_hours'], 2), round($line['extra_hours'], 2), round($line['gross_pay'], 2), round($line['ss_employee'], 2), round($line['medicare_employee'], 2), round($line['sinot_employee'], 2), round($line['pr_income_tax'], 2), round($line['contractor_withholding'], 2), round($line['total_deductions'], 2), round($line['net_pay'], 2), round($line['employer_ss'], 2), round($line['employer_medicare'], 2), round($line['employer_cost'], 2));
+                    $rows[] = array($line['name'], $line['worker_type'], $line['period_start'], $line['period_end'], round($line['hours'], 2), round($line['regular_hours'], 2), round($line['extra_hours'], 2), round($line['gross_pay'], 2), round($line['ss_employee'], 2), round($line['medicare_employee'], 2), round($line['sinot_employee'], 2), round($line['pr_income_tax'], 2), round($line['contractor_withholding'], 2), round($line['total_deductions'], 2), round($line['net_pay'], 2), round($line['employer_ss'], 2), round($line['employer_medicare'], 2), round($line['employer_cost'], 2), $line['vacation_accrued'], $line['vacation_used'], $line['vacation_balance'], $line['sick_accrued'], $line['sick_used'], $line['sick_balance']);
                 }
             }
             return $rows;
         }
 
-        $rows[] = array('Trabajador', 'Tipo', 'Forma', 'Periodos', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto pagado', 'SS patronal', 'Medicare patronal', 'Costo patronal', 'Vacaciones acum.', 'Enfermedad acum.');
+        $rows[] = array('Trabajador', 'Tipo', 'Forma', 'Periodos', 'Horas', 'Regular', 'Extra', 'Bruto', 'SS empleado', 'Medicare empleado', 'SINOT', 'Income Tax PR', 'Retencion contratista', 'Deducciones', 'Neto calculado', 'SS patronal', 'Medicare patronal', 'Costo patronal', 'Vacaciones acum.', 'Enfermedad acum.');
         foreach ($summary as $worker) {
             if ($report === '480' && ($worker['worker_type'] ?? '') === 'Employee - Full Payroll') {
                 continue;
@@ -18932,12 +18920,7 @@ if (!function_exists('cleg_payroll_reports_export')) {
         $worker_id = isset($_GET['worker_id']) ? sanitize_text_field(wp_unslash($_GET['worker_id'])) : 'all';
         $report = isset($_GET['report_file']) ? sanitize_key(wp_unslash($_GET['report_file'])) : 'summary';
         list($start, $end, $period_value) = cleg_payroll_report_range($mode, $month, $year);
-        $data = cleg_payroll_data($start, $end);
-        if (!is_wp_error($data) && !empty($data)) {
-            $lines = cleg_payroll_report_lines_from_data($data, $start, $end);
-        } else {
-            $lines = cleg_payroll_report_lines($start, $end, $period_lines);
-        }
+        $lines = cleg_payroll_report_lines($start, $end);
         if (is_wp_error($lines)) {
             wp_die(esc_html($lines->get_error_message()));
         }
@@ -19005,99 +18988,88 @@ if (!function_exists('cleg_payroll_report_pdf_text')) {
     }
 }
 
+if (!function_exists('cleg_payroll_worker_breakdown')) {
+    function cleg_payroll_worker_breakdown($w) {
+        $items = array(
+            'Regular ' . cleg_payroll_format_hours($w['regular_hours']) . ' / ' . cleg_payroll_money($w['regular_pay'])
+                . '   |   Extra ' . cleg_payroll_format_hours($w['extra_hours']) . ' / ' . cleg_payroll_money($w['extra_pay']),
+            'Bruto ' . cleg_payroll_money($w['gross_pay']) . '   |   Deducciones ' . cleg_payroll_money($w['total_deductions']) . '   |   Neto ' . cleg_payroll_money($w['net_pay']),
+        );
+        foreach (array_chunk(cleg_payroll_report_deduction_items($w), 3) as $group) {
+            $items[] = implode('   |   ', $group);
+        }
+        if ($w['worker_type'] === 'Employee - Full Payroll') {
+            $items[] = 'Patrono: SS ' . cleg_payroll_money($w['employer_ss']) . '   |   Medicare ' . cleg_payroll_money($w['employer_medicare']) . '   |   Costo total ' . cleg_payroll_money($w['employer_cost']);
+            foreach (array('vacation' => 'Vacaciones', 'sick' => 'Enfermedad') as $key => $label) {
+                $balance = $w[$key . '_balance'];
+                $items[] = $label . ' (h): acumuladas ' . number_format($w[$key . '_accrued'], 2)
+                    . '   |   usadas ' . number_format($w[$key . '_used'], 2)
+                    . '   |   saldo final ' . (is_numeric($balance) ? number_format($balance, 2) : 'sin dato')
+                    . '   |   pago ' . cleg_payroll_money($w[$key . '_pay']);
+            }
+            if ($w['unpaid_hours']) $items[] = 'Licencia sin paga (h): ' . number_format($w['unpaid_hours'], 2);
+        }
+        $pending = count(array_filter($w['lines'], static function ($line) {
+            return ($line['status'] ?? '') === 'Needs Review';
+        }));
+        if ($pending) $items[] = 'Pendientes de revision: ' . $pending;
+        $differences = array();
+        foreach ($w['lines'] as $line) {
+            $sum = 0;
+            foreach (array('ss_employee', 'medicare_employee', 'sinot_employee', 'pr_income_tax', 'contractor_withholding', 'fixed_deductions', 'manual_deduction', 'garnishment', 'loan', 'health') as $key) {
+                $sum += (float) ($line[$key] ?? 0);
+            }
+            $delta = round($line['total_deductions'] - $sum, 2);
+            if ($delta != 0) $differences[] = $delta;
+        }
+        if ($differences) {
+            $items[] = 'Revisar deducciones: diferencia ' . cleg_payroll_money(array_sum($differences)) . ' en ' . count($differences) . ' cierre(s). Mayor diferencia absoluta: ' . cleg_payroll_money(max(array_map('abs', $differences)));
+        }
+        $other = round($w['gross_pay'] - $w['regular_pay'] - $w['extra_pay'] - $w['vacation_pay'] - $w['sick_pay'], 2);
+        if ($other != 0) $items[] = 'Diferencia entre bruto y pagos detallados: ' . cleg_payroll_money($other);
+        if (round($w['gross_pay'] - $w['total_deductions'] - $w['net_pay'], 2) != 0) $items[] = 'Revisar: el bruto menos deducciones no coincide con el neto.';
+        return $items;
+    }
+}
+
+if (!function_exists('cleg_payroll_pdf_totals')) {
+    function cleg_payroll_pdf_totals($summary) {
+        $t = cleg_payroll_report_totals($summary);
+        return cleg_payroll_report_pdf_text(42, 42, 9, 'Total (' . $t['workers'] . ')   |   Bruto ' . cleg_payroll_money($t['gross_pay'])
+            . '   |   Deducciones ' . cleg_payroll_money($t['total_deductions']) . '   |   Neto ' . cleg_payroll_money($t['net_pay']), 'F2');
+    }
+}
+
 if (!function_exists('cleg_payroll_report_pdf_summary')) {
     function cleg_payroll_report_pdf_summary($period_label, $summary, $report = 'summary', $close_payment_date = '') {
         $logo = function_exists('cleg_emp_payroll_pdf_logo_data') ? cleg_emp_payroll_pdf_logo_data() : '';
-        $content = "q\n0.04 0.09 0.17 rg\n0 690 612 102 re\nf\nQ\n";
-        if ($logo !== '') {
-            $content .= "q\n72 0 0 72 500 706 cm\n/Logo Do\nQ\n";
-        }
-        $content .= cleg_payroll_report_pdf_text(42, 750, 19, 'C&L ENGINEERING GROUP LLC', 'F2', '1 1 1');
-        $content .= cleg_payroll_report_pdf_text(42, 728, 10, 'Payroll', 'F1', '1 1 1');
-        $content .= cleg_payroll_report_pdf_text(42, 668, 15, $period_label, 'F2');
-        $content .= cleg_payroll_report_pdf_text(42, 650, 10, $report === 'details' ? 'Desglose de payroll y aportes' : 'Payroll', 'F1', '0.31 0.38 0.46');
-
-        if ($report === 'details') {
-            $content .= cleg_payroll_report_pdf_text(42, 622, 8, 'DETALLE POR TRABAJADOR — importes separados para revisión contable', 'F2', '0.04 0.09 0.17');
-            $y = 600;
-            $total_gross = 0;
-            $total_deductions = 0;
-            $total_net = 0;
-            foreach (array_slice($summary, 0, 8) as $worker) {
-                $gross = (float) ($worker['gross_pay'] ?? 0);
-                $deductions = (float) ($worker['total_deductions'] ?? 0);
-                $net = (float) ($worker['net_pay'] ?? 0);
-                $total_gross += $gross;
-                $total_deductions += $deductions;
-                $total_net += $net;
-                $content .= "0.95 0.96 0.98 rg\n42 " . ($y - 8) . " 528 48 re\nf\n";
-                $content .= cleg_payroll_report_pdf_text(50, $y + 38, 9, cleg_payroll_report_pdf_truncate($worker['name'] ?? '', 30), 'F2');
-                $content .= cleg_payroll_report_pdf_text(50, $y + 23, 7, 'Horas: ' . cleg_payroll_format_hours($worker['hours'] ?? 0) . ' | Regular: ' . cleg_payroll_format_hours($worker['regular_hours'] ?? 0) . ' | Extra: ' . cleg_payroll_format_hours($worker['extra_hours'] ?? 0));
-                $content .= cleg_payroll_report_pdf_text(50, $y + 9, 7, 'Bruto: ' . cleg_payroll_money($gross) . ' | Neto: ' . cleg_payroll_money($net) . ' | Deducciones totales: ' . cleg_payroll_money($deductions));
-                $deduction_items = cleg_payroll_report_deduction_items($worker);
-                if ($deduction_items) {
-                    $content .= cleg_payroll_report_pdf_text(50, $y - 5, 7, 'Deducciones: ' . implode(' | ', $deduction_items));
-                }
-                $benefit_items = array();
-                foreach (array('employer_ss' => 'Aporte patronal SS', 'employer_medicare' => 'Medicare patronal') as $field => $label) {
-                    if ((float) ($worker[$field] ?? 0) > 0) {
-                        $benefit_items[] = $label . ': ' . cleg_payroll_money($worker[$field]);
-                    }
-                }
-                foreach (array('vacation_accrued' => 'Vacaciones acum.', 'vacation_used' => 'Vacaciones usadas', 'vacation_balance' => 'Vacaciones saldo', 'sick_balance' => 'Enfermedad saldo') as $field => $label) {
-                    if ((float) ($worker[$field] ?? 0) > 0) {
-                        $benefit_items[] = $label . ': ' . cleg_payroll_format_hours($worker[$field]);
-                    }
-                }
-                if ($benefit_items) {
-                    $content .= cleg_payroll_report_pdf_text(50, $y - 33, 7, implode(' | ', $benefit_items), 'F1', '0.31 0.38 0.46');
-                }
-                $y -= 86;
+        $header = "q\n0.04 0.09 0.17 rg\n0 690 612 102 re\nf\nQ\n";
+        if ($logo !== '') $header .= "q\n72 0 0 72 500 706 cm\n/Logo Do\nQ\n";
+        $header .= cleg_payroll_report_pdf_text(42, 750, 18, 'C&L ENGINEERING GROUP LLC', 'F2', '1 1 1');
+        $header .= cleg_payroll_report_pdf_text(42, 718, 12, 'Payroll   /   ' . $period_label, 'F1', '1 1 1');
+        $pages = array();
+        $content = $header;
+        $y = 660;
+        foreach ($summary as $worker) {
+            $rows = cleg_payroll_worker_breakdown($worker);
+            if ($report !== 'details') $rows = array_slice($rows, 0, 2);
+            if ($y - 32 - 15 * count($rows) < 70) {
+                $pages[] = $content;
+                $content = $header;
+                $y = 660;
             }
-            $content .= "0.95 0.96 0.98 rg\n42 " . ($y + 8) . " 528 24 re\nf\n";
-            $content .= cleg_payroll_report_pdf_text(50, $y + 16, 8, 'TOTALES', 'F2');
-            $content .= cleg_payroll_report_pdf_text(300, $y + 16, 8, 'Bruto ' . cleg_payroll_money($total_gross), 'F2');
-            $content .= cleg_payroll_report_pdf_text(410, $y + 16, 8, 'Deducciones ' . cleg_payroll_money($total_deductions), 'F2');
-            $content .= cleg_payroll_report_pdf_text(510, $y + 16, 8, 'Neto ' . cleg_payroll_money($total_net), 'F2');
-            return cleg_payroll_report_pdf_document($content, $logo);
+            $content .= "0.93 0.96 0.98 rg\n42 " . ($y - 6) . " 528 21 re f\n";
+            $content .= cleg_payroll_report_pdf_text(48, $y, 10, cleg_payroll_report_pdf_truncate($worker['name'], 50), 'F2');
+            $content .= cleg_payroll_report_pdf_text(435, $y, 8, $worker['form_type'] . ' / Periodos: ' . count($worker['periods']));
+            $y -= 21;
+            foreach ($rows as $row) {
+                $content .= cleg_payroll_report_pdf_text(48, $y, 9, $row);
+                $y -= 15;
+            }
+            $y -= 14;
         }
-
-        $y = 620;
-        $content .= "0.95 0.96 0.98 rg\n42 {$y} 528 24 re\n";
-        $layout = cleg_payroll_export_layout();
-        $include_note = in_array('note', $layout['columns'], true);
-        $headers = array('Trabajador', 'Fecha del cierre/pago', 'Horas', 'Bruto', 'Deducciones', 'Neto');
-        if ($include_note) $headers[] = 'Nota';
-        $column_width = 528 / count($headers);
-        $xs = array();
-        foreach (array_keys($headers) as $i) $xs[] = 48 + ($i * $column_width);
-        foreach ($headers as $i => $header) {
-            $content .= cleg_payroll_report_pdf_text($xs[$i], $y + 8, 8, $header, 'F2', '0.31 0.38 0.46');
-        }
-        $y -= 25;
-        $total_gross = 0;
-        $total_deductions = 0;
-        $total_net = 0;
-        foreach (array_slice($summary, 0, 18) as $worker) {
-            $total_gross += (float) ($worker['gross_pay'] ?? 0);
-            $total_deductions += (float) ($worker['total_deductions'] ?? 0);
-            $total_net += (float) ($worker['net_pay'] ?? 0);
-            $content .= cleg_payroll_report_pdf_text(48, $y, 8, cleg_payroll_report_pdf_truncate($worker['name'] ?? '', 24));
-            $content .= cleg_payroll_report_pdf_text(190, $y, 7, $close_payment_date);
-            $content .= cleg_payroll_report_pdf_text(335, $y, 8, cleg_payroll_format_hours($worker['hours'] ?? 0));
-            $content .= cleg_payroll_report_pdf_text(390, $y, 8, cleg_payroll_money($worker['gross_pay'] ?? 0));
-            $content .= cleg_payroll_report_pdf_text(455, $y, 8, cleg_payroll_money($worker['total_deductions'] ?? 0));
-            $content .= cleg_payroll_report_pdf_text($xs[5], $y, 8, cleg_payroll_money($worker['net_pay'] ?? 0));
-            if ($include_note) $content .= cleg_payroll_report_pdf_text($xs[6], $y, 7, cleg_payroll_report_pdf_truncate(cleg_payroll_report_note_text($worker), 18));
-            $content .= "0.84 0.86 0.89 RG\n42 " . ($y - 7) . " m\n570 " . ($y - 7) . " l\nS\n";
-            $y -= 24;
-        }
-        $content .= "0.95 0.96 0.98 rg\n42 " . ($y - 5) . " 528 30 re\n";
-        $content .= cleg_payroll_report_pdf_text(48, $y + 7, 8, 'TOTALES', 'F2');
-        $content .= cleg_payroll_report_pdf_text(390, $y + 7, 8, cleg_payroll_money($total_gross), 'F2');
-        $content .= cleg_payroll_report_pdf_text(455, $y + 7, 8, cleg_payroll_money($total_deductions), 'F2');
-        $content .= cleg_payroll_report_pdf_text($xs[5], $y + 7, 8, cleg_payroll_money($total_net), 'F2');
-        return cleg_payroll_report_pdf_document($content, $logo);
+        $pages[] = $content . cleg_payroll_pdf_totals($summary);
+        return cleg_payroll_report_pdf_document($pages, $logo);
     }
 }
 
@@ -19124,10 +19096,7 @@ if (!function_exists('cleg_payroll_reports_pdf_export')) {
         $report = isset($_GET['report_file']) ? sanitize_key(wp_unslash($_GET['report_file'])) : 'summary_pdf';
         $base_report = preg_replace('/_pdf$/', '', $report);
         list($start, $end, $period_value, $period_label) = cleg_payroll_report_range($mode, $month, $year);
-        $data = cleg_payroll_data($start, $end);
-        $lines = (!is_wp_error($data) && !empty($data))
-            ? cleg_payroll_report_lines_from_data($data, $start, $end)
-            : cleg_payroll_report_lines($start, $end);
+        $lines = cleg_payroll_report_lines($start, $end);
         if (is_wp_error($lines)) {
             wp_die(esc_html($lines->get_error_message()));
         }
@@ -19138,7 +19107,7 @@ if (!function_exists('cleg_payroll_reports_pdf_export')) {
             $filtered = array_values(array_filter($filtered, function ($line) { return ($line['worker_type'] ?? '') === 'Employee - Full Payroll'; }));
         }
         $summary = cleg_payroll_apply_export_layout(cleg_payroll_report_summary($filtered));
-        $close_payment_date = wp_date('m/d/Y', strtotime($end . ' +1 day'));
+        $close_payment_date = '';
         $pdf = $report === 'ach_pdf' ? cleg_payroll_report_ach_pdf($period_label, $summary, $close_payment_date) : cleg_payroll_report_pdf_summary($period_label, $summary, $base_report === 'details' ? 'details' : 'summary', $close_payment_date);
         $filename = 'cleg-payroll-' . $base_report . '-' . $period_value . '.pdf';
         nocache_headers();
@@ -19166,10 +19135,9 @@ if (!function_exists('cleg_payroll_closed_pdf_export')) {
         if (!empty($pending) || (empty($closed) && empty($period_lines))) {
             wp_die('El payroll debe estar cerrado y sin horas pendientes antes de exportar el PDF.');
         }
-        $data = cleg_payroll_data($start, $end);
-        $lines = (!is_wp_error($data) && !empty($data))
-            ? cleg_payroll_report_lines_from_data($data, $start, $end)
-            : cleg_payroll_report_lines($start, $end, $period_lines);
+        if (is_wp_error($period_lines)) wp_die(esc_html($period_lines->get_error_message()));
+        if (empty($period_lines)) wp_die('No hay líneas guardadas para este cierre.');
+        $lines = cleg_payroll_report_lines($start, $end, $period_lines);
         if (is_wp_error($lines)) {
             wp_die(esc_html($lines->get_error_message()));
         }
@@ -19216,8 +19184,7 @@ if (!function_exists('cleg_payroll_report_table')) {
                 . '<td class="cleg-report-employer"><strong>' . esc_html(cleg_payroll_money($employer)) . '</strong><small>SS patronal ' . esc_html(cleg_payroll_money($worker['employer_ss'])) . ' · Medicare patronal ' . esc_html(cleg_payroll_money($worker['employer_medicare'])) . '</small></td>'
                 . '<td class="cleg-report-detail"><details><summary>Desglose</summary><div class="cleg-payroll-report-breakdown">'
                 . '<p><b>Periodos:</b> ' . esc_html((string) count($worker['periods'] ?? array())) . '</p>'
-                . '<p><b>Regular pay:</b> ' . esc_html(cleg_payroll_money($worker['regular_pay'])) . ' · <b>Overtime pay:</b> ' . esc_html(cleg_payroll_money($worker['extra_pay'])) . '</p>'
-                . '<p><b>Vacaciones acum.:</b> ' . esc_html(cleg_payroll_format_hours($worker['vacation_accrued'])) . ' · <b>Enfermedad acum.:</b> ' . esc_html(cleg_payroll_format_hours($worker['sick_accrued'])) . '</p>'
+                . '<p>' . implode('</p><p>', array_map('esc_html', cleg_payroll_worker_breakdown($worker))) . '</p>'
                 . '</div></details></td></tr>';
         }
         return $html . '</tbody></table></div>';
@@ -19314,16 +19281,17 @@ if (!function_exists('cleg_admin_payroll_reports_shortcode')) {
                     <script>(function(){var list=document.querySelector('[data-payroll-sortable]');if(!list)return;var picked=null;list.addEventListener('dragstart',function(e){picked=e.target.closest('.cleg-payroll-export-worker');if(picked)picked.classList.add('is-dragging');});list.addEventListener('dragend',function(){if(picked)picked.classList.remove('is-dragging');picked=null;});list.addEventListener('dragover',function(e){e.preventDefault();var target=e.target.closest('.cleg-payroll-export-worker');if(!picked||!target||target===picked)return;var box=target.getBoundingClientRect();list.insertBefore(picked,e.clientY<box.top+box.height/2?target:target.nextSibling);});})();</script>
                 </details>
                 <section class="cleg-payroll-report-hero">
-                    <div><span><?php echo esc_html($period_label); ?></span><h2 style="color:#fff!important;-webkit-text-fill-color:#fff!important">Resumen para contabilidad</h2><p>El PDF respeta los filtros y las columnas visibles seleccionadas.</p></div>
+                    <div><span><?php echo esc_html($period_label); ?></span><h2 style="color:#fff!important;-webkit-text-fill-color:#fff!important">Resumen para contabilidad</h2><p>Ambos PDF usan los mismos cierres y filtros. Las columnas configurables se aplican al PDF contable.</p></div>
                     <div class="cleg-payroll-report-actions">
-                        <a class="is-primary cleg-payroll-single-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'ach_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">Descargar PDF</a>
+                        <a class="is-primary cleg-payroll-single-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'details_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">PDF detallado</a>
+                        <a class="cleg-payroll-ach-download" download href="<?php echo esc_url(wp_nonce_url(add_query_arg(array_merge($export_base, array('action' => 'cleg_payroll_reports_pdf', 'report_file' => 'ach_pdf')), admin_url('admin-post.php')), 'cleg_payroll_reports_pdf')); ?>">PDF contable</a>
                     </div>
                 </section>
                 <section class="cleg-payroll-report-kpis">
                     <article><span>Trabajadores</span><strong><?php echo esc_html((string) $totals['workers']); ?></strong><small><?php echo esc_html((string) $totals['periods']); ?> periodo(s)</small></article>
                     <article><span>Horas</span><strong><?php echo esc_html(cleg_payroll_format_hours($totals['hours'])); ?></strong><small>cerradas</small></article>
                     <article><span>Bruto</span><strong><?php echo esc_html(cleg_payroll_money($totals['gross_pay'])); ?></strong><small>antes de deducciones</small></article>
-                    <article><span>Neto pagado</span><strong><?php echo esc_html(cleg_payroll_money($totals['net_pay'])); ?></strong><small>después de deducciones</small></article>
+                    <article><span>Neto calculado</span><strong><?php echo esc_html(cleg_payroll_money($totals['net_pay'])); ?></strong><small>después de deducciones</small></article>
                     <article><span>Retenciones</span><strong><?php echo esc_html(cleg_payroll_money($totals['total_deductions'])); ?></strong><small>SS, Medicare, SINOT, PR, 480</small></article>
                     <article><span>Aporte patronal</span><strong><?php echo esc_html(cleg_payroll_money($totals['employer_ss'] + $totals['employer_medicare'])); ?></strong><small>SS + Medicare</small></article>
                 </section>
@@ -19363,9 +19331,9 @@ body .cleg-payroll .cleg-payroll-pdf-settings{position:relative;align-self:start
 body .cleg-payroll .cleg-payroll-report-hero span{display:block;color:#f5a35c;font-size:12px;font-weight:1000;text-transform:uppercase;letter-spacing:.08em}
 body .cleg-payroll .cleg-payroll-report-hero h2{margin:4px 0 6px;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:30px;line-height:1.05}
 body .cleg-payroll .cleg-payroll-report-hero p{margin:0;color:#dce8f4;font-weight:750}
-body .cleg-payroll .cleg-payroll-report-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+body .cleg-payroll .cleg-payroll-report-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 body .cleg-payroll .cleg-payroll-report-actions a{background:#fff;color:#06182d!important;-webkit-text-fill-color:#06182d!important}
-body .cleg-payroll .cleg-payroll-single-download{min-width:240px;text-align:center}
+body .cleg-payroll .cleg-payroll-single-download{min-width:150px;text-align:center}
 body .cleg-payroll .cleg-payroll-report-kpis{width:min(1320px,calc(100% - 24px));margin:0 auto 16px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 body .cleg-payroll .cleg-payroll-report-kpis article{min-height:110px;display:grid;align-content:center;gap:5px;border:1px solid rgba(6,24,45,.12);border-radius:18px;background:#fff;padding:16px;text-align:center;box-shadow:0 14px 34px rgba(6,24,45,.06)}
 body .cleg-payroll .cleg-payroll-report-kpis span{color:#516579;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em}
@@ -48486,7 +48454,7 @@ if (!function_exists('cleg_worker_android_clock')) {
         $previous_device_user = function_exists('cleg_app_find_previous_device_user') ? cleg_app_find_previous_device_user($device_id, $user) : '';
         $audit_flags = array();
         $review_job_site = $is_clock_out && !$is_project_switch && $open_entry ? $open_entry['job_site'] : $job_site;
-        $gps_review = function_exists('cleg_app_location_review') ? cleg_app_location_review($review_job_site, $latitude, $longitude, $accuracy, '0', '') : array(
+        $gps_review = !$is_project_switch && function_exists('cleg_app_location_review') ? cleg_app_location_review($review_job_site, $latitude, $longitude, $accuracy, '0', '') : array(
             'required' => false,
             'reasons' => array(),
             'audit_flags' => array(),
@@ -48495,7 +48463,7 @@ if (!function_exists('cleg_worker_android_clock')) {
         );
         $temporary_job_site = stripos($review_job_site, 'Proyecto Temporal') !== false;
 
-        if ($latitude === '' || $longitude === '') {
+        if (!$is_project_switch && ($latitude === '' || $longitude === '')) {
             return cleg_worker_android_error('gps_missing', 'No se recibio ubicacion valida desde Android.', 422);
         }
 
@@ -48526,9 +48494,8 @@ if (!function_exists('cleg_worker_android_clock')) {
                 return cleg_worker_android_error('same_job_site', 'Escoge un proyecto diferente al actual.', 422);
             }
 
-            $exit_gps_review = function_exists('cleg_app_location_review') ? cleg_app_location_review($old_job_site, $latitude, $longitude, $accuracy, '0', '') : $gps_review;
             $old_temporary_job_site = stripos($old_job_site, 'Proyecto Temporal') !== false;
-            $close_audit_flags = isset($exit_gps_review['audit_flags']) ? $exit_gps_review['audit_flags'] : array();
+            $close_audit_flags = array();
 
             if ($previous_device_user !== '') {
                 $close_audit_flags[] = 'Shared Device Detected';
@@ -48540,38 +48507,22 @@ if (!function_exists('cleg_worker_android_clock')) {
 
             $close_fields = array(
                 'Clock Out Time' => $event_time,
-                'Clock Out Latitude' => $latitude,
-                'Clock Out Longitude' => $longitude,
-                'Clock Out Accuracy' => $accuracy,
-                'Clock Out Map Link' => $map_link,
                 'Approval Status' => 'Pending Review',
                 'Portal Username' => $portal_username,
                 'Device ID' => $device_id,
                 'Previous Device User' => $previous_device_user,
                 'IP Address' => $ip_address,
                 'User Agent' => $user_agent,
-                'Geofence Distance Meters' => $exit_gps_review['distance'],
-                'Clock Out Geofence Distance Meters' => $exit_gps_review['distance'],
-                'GPS Review Required' => $exit_gps_review['required'],
                 'Temporary Job Site Used' => $old_temporary_job_site,
                 'Admin Notes' => trim('Project changed by Android app.' . "\nPrevious job site: " . $old_job_site . "\nNew job site: " . $job_site . ($note !== '' ? "\nWorker note: " . $note : '')),
             );
 
-            if (in_array('Outside Geofence', $exit_gps_review['reasons'], true)) {
-                $close_fields['Clock Out Outside Geofence'] = true;
-            }
 
             if (!empty($close_audit_flags)) {
                 $close_fields['Audit Flags'] = array_values(array_unique($close_audit_flags));
             }
 
-            if (!empty($exit_gps_review['reasons'])) {
-                $close_fields['GPS Review Reason'] = array_values(array_unique($exit_gps_review['reasons']));
-            }
 
-            if (!empty($exit_gps_review['note'])) {
-                $close_fields['Admin Notes'] = trim($exit_gps_review['note'] . "\n" . $close_fields['Admin Notes']);
-            }
 
             $close_response = cleg_app_airtable_request('PATCH', CLEG_AIRTABLE_TIME_TABLE, array(
                 'body' => array(
@@ -48592,18 +48543,11 @@ if (!function_exists('cleg_worker_android_clock')) {
                 'Job Site Name' => $job_site,
                 'Job Site Selection Type' => 'Android App',
                 'Clock In Time' => $event_time,
-                'Clock In Latitude' => $latitude,
-                'Clock In Longitude' => $longitude,
-                'Clock In Accuracy' => $accuracy,
-                'Clock In Map Link' => $map_link,
                 'Approval Status' => 'Open',
                 'Device ID' => $device_id,
                 'Previous Device User' => $previous_device_user,
                 'IP Address' => $ip_address,
                 'User Agent' => $user_agent,
-                'Geofence Distance Meters' => $gps_review['distance'],
-                'Clock In Geofence Distance Meters' => $gps_review['distance'],
-                'GPS Review Required' => $gps_review['required'],
                 'Temporary Job Site Used' => $temporary_job_site,
                 'Admin Notes' => trim('New segment opened by Android app project change.' . "\nPrevious job site: " . $old_job_site . ($note !== '' ? "\nWorker note: " . $note : '')),
             );
@@ -48612,17 +48556,11 @@ if (!function_exists('cleg_worker_android_clock')) {
                 $open_fields['Audit Flags'] = array_values(array_unique($audit_flags));
             }
 
-            if (!empty($gps_review['reasons'])) {
-                $open_fields['GPS Review Reason'] = array_values(array_unique($gps_review['reasons']));
-            }
 
             if ($employee_email !== '') {
                 $open_fields['Employee Email'] = $employee_email;
             }
 
-            if (!empty($gps_review['note'])) {
-                $open_fields['Admin Notes'] = trim($gps_review['note'] . "\n" . $open_fields['Admin Notes']);
-            }
 
             $open_response = cleg_app_airtable_request('POST', CLEG_AIRTABLE_TIME_TABLE, array(
                 'body' => array(
