@@ -2398,6 +2398,238 @@ function cleg_desktop_styles() {
         #vx-home :is(th,td){padding:11px 20px;text-align:left;border:0;border-top:1px solid var(--vx-line);color:var(--vx-ink);background:white}
         #vx-home th{background:#f7f9fb;color:var(--vx-muted);font-size:12px}
         #vx-home tr>:last-child{text-align:right}
+
+        /* Desktop components. Preserve the native controls and all module visibility rules. */
+        body.vx-portal{
+            --vx-control:40px;--vx-tight:34px;--vx-round:9px;--vx-panel-pad:clamp(14px,1.35vw,20px);
+            --vx-navy:#102e49;--vx-soft:#edf3f8;--vx-border:#c9d6e2;--vx-focus:#be570f;
+            --vx-shadow:0 18px 54px rgba(6,24,45,.22);--vx-scrim:rgba(6,24,45,.56)
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center,.cleg-emp-payroll,.cleg-docs,.cleg-worker-app,#vx-home){
+            font-variant-numeric:tabular-nums
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-panel,.cleg-payroll-panel,.cleg-cash-report,.cleg-payroll-export-layout,.cleg-proc-panel-body,.cleg-tenant-hero,.cleg-payroll-report-filters){
+            padding:var(--vx-panel-pad)!important;box-sizing:border-box!important;min-width:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-panel-head,.cleg-proc-panel-head,.cleg-cash-report>header){
+            min-width:0!important;gap:12px!important;flex-wrap:wrap!important;align-items:center!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-panel-head,.cleg-cash-report>header){margin:0 0 16px!important}
+        body.vx-portal:has(#vx-rail) .cleg-proc-panel-head{padding:14px var(--vx-panel-pad)!important;border-bottom:1px solid var(--vx-line)!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-metric,.cleg-tenant-metric,.cleg-center-metrics>div,.cleg-payroll-report-kpis>article){
+            min-width:0!important;padding:16px!important;border-radius:var(--vx-radius)!important;
+            border:1px solid var(--vx-line)!important;box-shadow:none!important;background:#fff!important;color:var(--vx-ink)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-metric,.cleg-tenant-metric,.cleg-center-metrics>div,.cleg-payroll-report-kpis>article)>strong{
+            font:700 clamp(19px,1.6vw,25px)/1.25 var(--vx-font)!important;color:var(--vx-ink)!important;-webkit-text-fill-color:currentColor!important;letter-spacing:-.3px!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-metric,.cleg-tenant-metric,.cleg-center-metrics>div,.cleg-payroll-report-kpis>article)>:is(small,span){
+            font:600 13px/1.4 var(--vx-font)!important;text-transform:none!important;color:var(--vx-muted)!important;-webkit-text-fill-color:currentColor!important;letter-spacing:0!important
+        }
+
+        /* Tables scroll within their own section. Preserve sticky columns and status colours. */
+        body.vx-portal:has(#vx-rail) :is(.cleg-table-wrap,.cleg-payroll-table,.cleg-payroll-report-table,.leave-table-wrap,.table-wrap,.cleg-center-table,.cleg-payroll-month-table):not(table){
+            max-width:100%!important;min-width:0!important;box-sizing:border-box!important;overflow-x:auto!important;overscroll-behavior-inline:contain;
+            border:1px solid var(--vx-line)!important;border-radius:12px!important;background:#fff!important;box-shadow:none!important;
+            scrollbar-color:#aabed0 #f1f5f9
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,#vx-home) table{
+            font:400 14px/1.45 var(--vx-font)!important;font-variant-numeric:tabular-nums!important;
+            border-spacing:0!important;border-color:var(--vx-line)!important;margin:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,#vx-home) table :is(td,th){
+            border-color:var(--vx-line)!important;font-family:var(--vx-font)!important;font-variant-numeric:tabular-nums!important;
+            letter-spacing:0!important;line-height:1.45!important;box-sizing:border-box!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,#vx-home) table thead th,
+        body.vx-portal:has(#vx-rail) :is(.cleg-proc-board-head,.cleg-proc-history-head,.cleg-proc-history-table>.is-head){
+            background:var(--vx-soft)!important;color:#36516b!important;-webkit-text-fill-color:currentColor!important;
+            font:650 13px/1.4 var(--vx-font)!important;text-transform:none!important;letter-spacing:0!important;
+            border-bottom:1px solid var(--vx-border)!important;text-shadow:none!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-proc-board-head,.cleg-proc-history-head)>*{
+            color:inherit!important;-webkit-text-fill-color:currentColor!important;font:inherit!important;text-transform:none!important;letter-spacing:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,#vx-home) table thead th{padding:11px 12px!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,#vx-home) table tbody td{
+            padding:12px!important;font-size:14px!important;border-bottom:1px solid #e4ebf1!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-payroll-table,.cleg-receipt-desktop,.cleg-review-compact-table,.cleg-payroll-report-table,.entry-detail-table) table :is(td,th),
+        body.vx-portal:has(#vx-rail) table:is(.entry-detail-table,.cleg-payroll-month-table) :is(td,th){padding:10px 8px!important;font-size:13px!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-table-wrap,.cleg-payroll-table,.cleg-payroll-report-table,.cleg-center-table,.table-wrap,#vx-home) tbody tr:is(:hover,:focus-within)>td{
+            background-image:linear-gradient(#3273ad09,#3273ad09)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-table-wrap,.cleg-payroll-table,.cleg-payroll-report-table,.cleg-center-table,.table-wrap) td :is(small,.muted){
+            font-size:12px!important;line-height:1.45!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-proc-request-row,.cleg-proc-history-row){border-color:var(--vx-line)!important;font-family:var(--vx-font)!important}
+
+        /* Filters and editors */
+        body.vx-portal:has(#vx-rail) :is(.cleg-review-filters,.cleg-payroll-filters,.cleg-payroll-report-filters,.cleg-proc-filterbar,.cleg-payroll-month-filter,.cleg17-gps-filterbar){
+            background:#fff!important;box-shadow:none!important;border:1px solid var(--vx-line)!important;border-radius:var(--vx-radius)!important;
+            padding:16px!important;align-items:end!important;gap:12px!important;box-sizing:border-box!important;min-width:0!important;max-width:100%!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-review-filters,.cleg-payroll-report-filters,.cleg-proc-filterbar,.cleg-payroll-month-filter){
+            grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))!important
+        }
+        body.vx-portal:has(#vx-rail) form.cleg-review-filters:not([hidden]){display:grid!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-proc-filterbox,.cleg-receipt-filter-drawer)>form{
+            margin:0!important;border:0!important;border-top:1px solid var(--vx-line)!important;border-radius:0 0 12px 12px!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-review-filters,.cleg-payroll-filters,.cleg-payroll-report-filters,.cleg-proc-filterbar,.cleg-payroll-month-filter,.cleg-admin-form,.cleg-payroll-leave-entry,.cleg-tenant-user-row,.cleg-proc-step,.cleg-proc-history-edit-form,.cleg-proc-quote-form,.profile-form,.cleg-receipt-edit)>*{
+            min-width:0!important;box-sizing:border-box!important;max-width:100%!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-worker-app) form label:not(:has([type="checkbox"],[type="radio"])){
+            color:#3e566f!important;-webkit-text-fill-color:currentColor!important;letter-spacing:0!important;
+            text-transform:none!important;font:600 13px/1.45 var(--vx-font)!important;min-width:0!important;gap:6px!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-worker-app,.cleg-project-edit,.cleg-project-create)
+        :is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select,textarea):not([hidden]){
+            box-sizing:border-box!important;max-width:100%!important;min-width:0!important;
+            padding:8px 11px!important;min-height:var(--vx-control)!important;border-radius:var(--vx-round)!important;
+            color:var(--vx-ink)!important;-webkit-text-fill-color:currentColor!important;background-color:#fff!important;
+            border:1px solid var(--vx-border)!important;box-shadow:0 1px 2px #0f2c4805!important;
+            font:400 14px/1.4 var(--vx-font)!important;letter-spacing:0!important;text-transform:none!important;text-indent:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-worker-app,.cleg-project-edit,.cleg-project-create)
+        :is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select):not([multiple],[hidden],[size]){height:var(--vx-control)!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-worker-app) select:not([multiple]){padding-right:28px!important;text-overflow:ellipsis}
+        body.vx-portal:has(#vx-rail) :is(.cleg-review-filters,.cleg-payroll-report-filters,.cleg-proc-filterbar,.cleg-admin-form,.cleg-payroll-month-filter) label>:is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select,textarea){width:100%!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) textarea:not([hidden]){min-height:88px!important;resize:vertical!important;white-space:pre-wrap!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) :is(td,.cleg-proc-request-row,.cleg-proc-history-row) :is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select):not([multiple],[hidden]){
+            height:var(--vx-tight)!important;min-height:var(--vx-tight)!important;padding-block:5px!important;padding-left:8px!important;font-size:13px!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-payroll-table,.cleg-payroll-month-table) :is(.money-input,input[type="number"]){text-align:right!important;font-variant-numeric:tabular-nums!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) input:is([type=checkbox],[type=radio]){accent-color:var(--vx-navy)}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) input[type=file]::file-selector-button{
+            border:1px solid var(--vx-border);border-radius:8px;background:var(--vx-soft);color:var(--vx-navy);
+            font:600 13px var(--vx-font);padding:7px 10px;margin-right:10px;cursor:pointer
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) :is(input,textarea)::placeholder{color:#65788b!important;opacity:1!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) :is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select,textarea):is(:disabled,[readonly]){
+            color:#516679!important;background-color:#f1f5f8!important;border-color:var(--vx-line)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-docs,.cleg-emp-payroll,.cleg-procurement,.cleg-worker-app,.cleg-proc-attachment-modal,.cleg-proc-mic-help,.cleg12-modal,.cleg-alert-modal,.cleg-project-edit,.cleg-receipt-lightbox)
+        :is(a,summary,button,input,textarea,select,[tabindex]):focus-visible{
+            outline:2px solid var(--vx-focus)!important;outline-offset:2px!important;scroll-margin-block:110px 50px
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) :is(input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=radio],[type=checkbox],[type=file],[type=image],[type=color],[type=range]),select,textarea):focus{border-color:#38668c!important;box-shadow:0 0 0 3px #36688d1c!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-center,.cleg-procurement,.cleg-worker-app) :is(input,select,textarea):is([aria-invalid=true],:user-invalid){border-color:#b33832!important;box-shadow:0 0 0 2px #b338321a!important}
+
+        /* Actions use semantic colours. Exclude map widgets, audio and clock controls. */
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app,.cleg-alert-modal,.cleg-proc-mic-help,.cleg-proc-attachment-modal,.cleg12-modal,.cleg-receipt-lightbox)
+        :is(button[type=submit],input[type=submit],.cleg-row-action,.cleg-starter-btn,.cleg-tenant-primary,.cleg-tenant-action-list>a,
+            .cleg-clear-filter,.cleg-admin-form>button,.cleg-geofence-current,.cleg-proc-btn,.cleg-proc-open,.cleg-proc-mini-action,.cleg-proc-mini-danger,
+            .cleg-payroll-filters>a,.cleg-payroll-report-actions>a,.cleg-payroll-ach-download,.cleg-payroll-save-layout,.cleg-receipt-export>summary,
+            .cleg-receipt-export-options>a,.cleg-calendar-actions>a,.cleg-receipt-toolbar>button,.cleg-project-modal-close,.cleg-proc-attachment-modal-close,
+            .cleg12-modal-bar button,.cleg12-expand,.cleg17-gps-toggle-points,.cleg17-gps-fit-all,.cleg17-gps-refresh,.cleg-alert-card button,
+            .cleg-docs .doc-actions a,.pdf-btn,.primary-save,.secondary-save,[data-cleg-copy-pin]):not(.cleg-clock-primary,.cleg-switch-project-action,[hidden]){
+            box-sizing:border-box!important;min-height:var(--vx-btn-h,var(--vx-control))!important;height:auto!important;
+            padding:var(--vx-btn-pad,9px 15px)!important;max-width:100%!important;
+            border:1px solid var(--vx-btn-edge,transparent)!important;border-radius:var(--vx-round)!important;
+            font:600 13px/1.35 var(--vx-font)!important;letter-spacing:0!important;text-transform:none!important;
+            text-decoration:none!important;text-align:center!important;align-items:center!important;justify-content:center!important;
+            background:var(--vx-btn-bg,var(--vx-navy))!important;color:var(--vx-btn-ink,#fff)!important;
+            -webkit-text-fill-color:currentColor!important;text-shadow:none!important;box-shadow:none!important;
+            white-space:normal!important;overflow-wrap:break-word!important;cursor:pointer!important;
+            transition:background-color .12s,border-color .12s,box-shadow .12s!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-table-wrap,.cleg-payroll-table,.cleg-proc-request-row,.cleg-proc-history-row,.cleg-tenant-user-row,.cleg-calendar-actions,.cleg-proc-board-toolbar,.cleg-receipt-toolbar,.cleg-proc-row-ficha-actions,.cleg-proc-detail-actions,.cleg-bulk-review-bar){
+            --vx-btn-h:var(--vx-tight);--vx-btn-pad:6px 10px
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-row-action,.cleg-clear-filter,.cleg-geofence-current,.cleg-proc-btn:is(.is-ghost,.is-secondary),.cleg-proc-mini-action,
+            .cleg-receipt-toolbar>button,.cleg-receipt-actions button,.cleg-receipt-export>summary,.cleg-calendar-actions>a,.cleg-tenant-action-list>a,
+            .cleg-project-modal-close,.cleg-proc-attachment-modal-close,.cleg12-modal-bar button,.cleg17-gps-fit-all,.cleg17-gps-toggle-points,
+            .cleg-tenant-pin-actions>button,.secondary-save,[data-cleg-copy-pin]){
+            --vx-btn-bg:#fff;--vx-btn-ink:var(--vx-navy);--vx-btn-edge:var(--vx-border)
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-tenant-primary,.cleg-proc-step-next,.cleg-payroll-save,.primary-save){
+            --vx-btn-bg:#f69046;--vx-btn-ink:#06182d
+        }
+        body.vx-portal:has(#vx-rail) :is(button.is-approve,button[value=bulk_approve],button[name=cleg_receipt_action][value=resolved]){
+            --vx-btn-bg:#e8f7ef;--vx-btn-ink:#126440;--vx-btn-edge:#b5dfca
+        }
+        body.vx-portal:has(#vx-rail) :is(button.is-danger,button.is-delete,button.danger,.cleg-proc-mini-danger,.cleg-delete-btn,.cleg-request-delete>summary,
+            .cleg-payroll-rollback-form button[type=submit],.cleg-payroll-leave-void button[type=submit],.cleg-proc-history-delete-form button[type=submit]){
+            --vx-btn-bg:#fff2f1;--vx-btn-ink:#a32724;--vx-btn-edge:#edc4bf
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-docs,.cleg-emp-payroll,.cleg-center,.cleg-worker-app,.cleg12-modal,.cleg-receipt-lightbox)
+        :is(button[type=submit],.cleg-row-action,.cleg-proc-btn,.cleg-tenant-primary,.cleg-clear-filter,.cleg-payroll-filters>a,.cleg-payroll-ach-download,.cleg-receipt-toolbar>button,.cleg-geofence-current,.cleg-calendar-actions>a,.pdf-btn):not(:disabled,[aria-disabled=true],.cleg-clock-primary,.cleg-switch-project-action):hover{
+            box-shadow:inset 0 0 0 99px #7396b32b!important;transform:none!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center,.cleg-docs,.cleg-emp-payroll) :is(button:disabled,.cleg-row-action[aria-disabled=true],.cleg-payroll-disabled,.cleg-proc-btn[aria-disabled=true]){
+            --vx-btn-bg:#edf1f5;--vx-btn-ink:#566b7f;--vx-btn-edge:#dae3eb;
+            color:#566b7f!important;background:#edf1f5!important;border-color:#dae3eb!important;cursor:not-allowed!important;
+            -webkit-text-fill-color:currentColor!important;box-shadow:none!important;opacity:1!important;transform:none!important
+        }
+
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-ui,.cleg-procurement,.cleg-center,.cleg-docs,.cleg-emp-payroll) :is(.cleg-table-wrap,.cleg-center-table,.table-wrap) table thead th:not([align],.is-numeric){text-align:left!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-form,.cleg-admin-mini-form,.cleg-project-edit,.profile-form,.cleg-tenant-user-row,.cleg-payroll-leave-entry,.cleg-receipt-edit form) label:not([hidden],.is-hidden):has(>input:not([type=hidden],[type=checkbox],[type=radio]),>select,>textarea){
+            grid-template-columns:minmax(0,1fr)!important;gap:6px!important;align-content:start!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-form,.cleg-admin-mini-form,.profile-form,.cleg-payroll-leave-entry,.cleg-proc-quote-form){
+            row-gap:14px!important;column-gap:16px!important;min-width:0!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form{
+            --vx-btn-h:40px;--vx-btn-pad:9px 15px;display:grid!important;grid-template-columns:minmax(0,1fr)!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form>:is(.cleg-geofence-picker,button[type=submit],label:has(textarea)){grid-column:1/-1!important}
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form>label:first-of-type{grid-column:1/-1!important}
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form :is(input:not([type=hidden]),select){
+            width:100%!important;height:40px!important;font-size:14px!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form textarea{min-height:76px!important;width:100%!important}
+        body.vx-portal:has(#vx-rail) .cleg-project-edit.is-dirty .cleg-admin-mini-form button[type=submit]{--vx-btn-bg:#f69046;--vx-btn-ink:#06182d}
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form .cleg-project-modal-close{
+            position:absolute!important;inset:16px 18px auto auto!important;width:34px!important;height:34px!important;font-size:19px!important
+        }
+
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form>label:not([hidden]){display:grid!important}
+        /* Disclosure panels, filters, and overlays */
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-create-drawer,.cleg-proc-filterbox,.cleg-receipt-filter-drawer,.cleg-payroll-export-layout,.cleg-manual-entry,.cleg-payroll-panel,.leave-drawer,.cleg-payroll-rollback):is(details){
+            border-radius:var(--vx-radius)!important;border:1px solid var(--vx-line)!important;background:white!important;
+            box-shadow:0 2px 6px #0c243d05!important;box-sizing:border-box!important;min-width:0!important;max-width:100%!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-create-drawer,.cleg-proc-filterbox,.cleg-receipt-filter-drawer,.cleg-payroll-export-layout,.cleg-manual-entry,.cleg-payroll-panel,.leave-drawer,.cleg-payroll-rollback)>summary{
+            border:0!important;border-radius:10px!important;background:#fff!important;color:var(--vx-ink)!important;
+            -webkit-text-fill-color:currentColor!important;cursor:pointer!important;min-height:38px!important;
+            font:650 15px/1.4 var(--vx-font)!important;text-transform:none!important;letter-spacing:0!important;box-shadow:none!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-create-drawer,.cleg-proc-filterbox,.cleg-receipt-filter-drawer,.cleg-payroll-export-layout,.cleg-manual-entry,.cleg-payroll-panel)>summary>:is(span,strong){
+            font:inherit!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;text-transform:none!important;letter-spacing:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-admin-create-drawer,.cleg-proc-filterbox,.cleg-receipt-filter-drawer,.cleg-payroll-export-layout,.cleg-manual-entry,.cleg-payroll-panel)>summary:hover{background:#f4f8fc!important}
+        body.vx-portal:has(#vx-rail) :is(.cleg-request-audit,.cleg-audit-summary,.cleg-day-segments,.cleg-review-notes,.cleg-receipt-edit,.cleg-receipt-edit-more,.cleg-proc-quote-edit,.cleg-proc-basic-edit,.adjustment-details,.leave-period-detail,.cleg-cash-report details)>summary{
+            cursor:pointer!important;font:600 13px/1.45 var(--vx-font)!important;color:#184f7d!important;text-transform:none!important;letter-spacing:0!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-receipt-edit,.cleg-request-delete,.cleg-proc-basic-edit,.cleg-proc-quote-edit)[open]>form{
+            box-sizing:border-box!important;max-width:100%!important;padding:12px!important;background:#f6f9fc!important;
+            border:1px solid var(--vx-line)!important;border-radius:10px!important;gap:10px!important;white-space:normal!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-project-modal-backdrop,.cleg12-modal,.cleg-alert-modal,.cleg-command-modal,.cleg-proc-attachment-modal,.cleg-proc-mic-help,.cleg-receipt-lightbox){
+            background:var(--vx-scrim)!important;backdrop-filter:blur(3px);overscroll-behavior:contain
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-project-edit[open] .cleg-admin-mini-form,.cleg12-modal-panel,.cleg-alert-card,.cleg-command-modal-panel,.cleg-proc-attachment-modal-card,.cleg-proc-mic-help-card,.cleg-receipt-toolbar,.cleg-delete-popover,.cleg-proc-column-picker>form){
+            box-sizing:border-box!important;max-width:calc(100vw - 48px)!important;max-height:calc(100dvh - 48px)!important;
+            border:1px solid var(--vx-line)!important;border-radius:16px!important;background:#fff!important;color:var(--vx-ink)!important;
+            font:400 14px/1.45 var(--vx-font)!important;box-shadow:var(--vx-shadow)!important;overscroll-behavior:contain
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-project-edit[open] .cleg-admin-mini-form,.cleg-alert-card,.cleg-proc-mic-help-card,.cleg-proc-attachment-modal-card,.cleg-delete-popover,.cleg-proc-column-picker>form){
+            overflow:auto!important;scroll-padding:16px;padding:18px!important;white-space:normal!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form{
+            position:fixed!important;inset:50% auto auto 50%!important;transform:translate(-50%,-50%)!important;
+            width:min(880px,calc(100vw - 48px))!important;margin:0!important;padding:24px!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg-project-edit[open] .cleg-admin-mini-form:before{
+            content:"Modificar proyecto y geocerca"!important;grid-column:1/-1;color:var(--vx-ink)!important;font:700 20px/1.35 var(--vx-font)!important
+        }
+        body.vx-portal:has(#vx-rail) :is(.cleg-project-modal-close,.cleg-proc-attachment-modal-close,.cleg-receipt-toolbar>button){
+            --vx-btn-pad:5px;--vx-btn-h:34px;min-width:34px!important;line-height:1!important;font-size:18px!important
+        }
+        body.vx-portal:has(#vx-rail) .cleg12-modal-bar{background:var(--vx-navy)!important;color:white!important;padding:12px 16px!important}
+        body.vx-portal:has(#vx-rail) .cleg-receipt-toolbar{padding:8px!important;gap:8px!important}
+        body.vx-portal:has(#vx-rail) .cleg-proc-attachment-modal-body{min-height:0!important;overflow:auto!important;border-radius:10px}
     }
     @media screen and (min-width:1024px) and (max-width:1180px){
         #vx-home .vx-grid a{padding:14px}
